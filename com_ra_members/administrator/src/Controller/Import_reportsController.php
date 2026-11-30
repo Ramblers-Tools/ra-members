@@ -3,6 +3,7 @@
 /**
  * 02/06/25 CB Created
  * 24/08/26 CB copied to com_ra_members
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -18,6 +19,7 @@ use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
 use Joomla\CMS\Toolbar\ToolbarHelper;
+use \Joomla\Database\DatabaseInterface;
 use Joomla\Utilities\ArrayHelper;
 use Ramblers\Component\Ra_mailman\Site\Helpers\Mailhelper;
 use Ramblers\Component\Ra_mailman\Site\Helpers\SubscriptionHelper;
@@ -40,7 +42,7 @@ class Import_reportsController extends AdminController {
 
     function __construct($config = array(), \Joomla\CMS\MVC\Factory\MVCFactoryInterface $factory = null) {
         parent::__construct($config, $factory);
-        $this->db = Factory::getDbo();
+        $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->toolsHelper = new ToolsHelper;
         $this->app = Factory::getApplication();
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
@@ -82,7 +84,7 @@ class Import_reportsController extends AdminController {
         $sql .= 'WHERE r.id= ' . $id;
 //        $target = 'administrator/index.php?option = com_users&view = users ';
         $item = $this->toolsHelper->getItem($sql);
-                echo "$sql<br>";
+        echo "$sql<br>";
         var_dump($item);
         echo '<b>Report</b>: ' . $id . '<br>';
         // echo '<b>List</b>: ' . ($item->name ?: 'RA Members Insight import') . '<br>';

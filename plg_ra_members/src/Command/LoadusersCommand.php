@@ -4,15 +4,18 @@
  *
  * 06/05/26 CB created from plg_mailman
  * 28/09/26 CB changed to process multiple sites
- * 
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
+ *
  * This should have an option to specify the number of users to load at a time, to avoid memory issues.
  */
 
 namespace Ramblers\Plugin\Console\Ra_members\Command;
 
 \defined('JPATH_PLATFORM') or die;
+
 use Joomla\CMS\Factory;
 use Joomla\Console\Command\AbstractCommand;
+use \Joomla\Database\DatabaseInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -40,7 +43,7 @@ class LoadusersCommand extends AbstractCommand {
     private $loadUsers;
     private $toolsHelper;
     protected $ref;
-    
+
     /**
      * SymfonyStyle Object
      * @var SymfonyStyle
@@ -55,7 +58,7 @@ class LoadusersCommand extends AbstractCommand {
      */
     public function __construct() {
         parent::__construct();
-        $this->db = Factory::getDbo();
+        $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->toolsHelper = new ToolsHelper;
         $this->loadUsers = new LoadHelper;
         $this->app = Factory::getApplication();
@@ -75,7 +78,6 @@ class LoadusersCommand extends AbstractCommand {
 
         $this->setDescription('Load users from records in ra_api_sites.');
         $this->setHelp($help);
-
     }
 
     /**
@@ -108,12 +110,11 @@ class LoadusersCommand extends AbstractCommand {
         $this->logit('Processing started', '1');
         $this->ioStyle->comment('Processing started');
 
-       
-        $sql = 'SELECT id FROM #__ra_api_sites WHERE sub_system=' . $this->db->quote('RA Members') ;
+        $sql = 'SELECT id FROM #__ra_api_sites WHERE sub_system=' . $this->db->quote('RA Members');
         $sql .= ' ORDER BY title';
         $this->ioStyle->comment($sql);
         $rows = $this->toolsHelper->getRows($sql);
-        $count = 0; 
+        $count = 0;
         $overall = true;
         foreach ($rows as $row) {
             $count++;
@@ -135,13 +136,13 @@ class LoadusersCommand extends AbstractCommand {
             $this->logit('Processing Processing errors found', '8');
             return 1;
         }
-        
+
         $this->ioStyle->comment('Processing complete');
         $this->logit('Processing complete', '9');
         return 0;
     }
 
-        /**
+    /**
      *   Store a log entry
      */
     public function logit($text, $record_type = '3') {

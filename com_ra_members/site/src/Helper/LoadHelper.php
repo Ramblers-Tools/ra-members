@@ -14,6 +14,7 @@
  * 05/06/26 CB include expired members
  * 21/06/26 CB add lookupMember
  * 24/09/26 CB add SharedUserNameResolver
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Site\Helper;
@@ -22,6 +23,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
+use \Joomla\Database\DatabaseInterface;
 use Ramblers\Component\Ra_mailman\Site\Helpers\Mailhelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\JsonHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
@@ -71,7 +73,7 @@ class LoadHelper {
 
     public function __construct() {
         $this->app = Factory::getApplication();
-        $this->db = Factory::getDbo();
+        $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->jsonHelper = new JsonHelper;
         $this->mailHelper = new MailHelper;
         $this->supporterMapper = new SupporterMapper();
@@ -841,13 +843,13 @@ class LoadHelper {
         $data = array_intersect_key($member, $columns);
 
         foreach ([
-            'membershipJoinDate',
-            'membershipExpiry',
-            'areaJoinedDate',
-            'teamRelationshipFrom',
-            'emailConsentLastUpdated',
-            'postConsentLastUpdated',
-            'phoneConsentLastUpdated',
+    'membershipJoinDate',
+    'membershipExpiry',
+    'areaJoinedDate',
+    'teamRelationshipFrom',
+    'emailConsentLastUpdated',
+    'postConsentLastUpdated',
+    'phoneConsentLastUpdated',
         ] as $dateField) {
             if (array_key_exists($dateField, $data) && $data[$dateField] !== null && $data[$dateField] !== '') {
                 $data[$dateField] = $this->normaliseInsightDate($data[$dateField], $dateField);
@@ -890,15 +892,15 @@ class LoadHelper {
         $value = trim((string) $value);
 
         foreach ([
-            '!Y-m-d',
-            '!d/m/Y',
-            '!j/n/Y',
-            '!d-m-Y',
-            '!j-n-Y',
-            '!d/m/Y H:i:s',
-            '!j/n/Y H:i:s',
-            '!d/m/Y H.i.s',
-            '!j/n/Y H.i.s',
+    '!Y-m-d',
+    '!d/m/Y',
+    '!j/n/Y',
+    '!d-m-Y',
+    '!j-n-Y',
+    '!d/m/Y H:i:s',
+    '!j/n/Y H:i:s',
+    '!d/m/Y H.i.s',
+    '!j/n/Y H.i.s',
         ] as $format) {
             $date = \DateTimeImmutable::createFromFormat($format, $value);
             $errors = \DateTimeImmutable::getLastErrors();

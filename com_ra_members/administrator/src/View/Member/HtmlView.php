@@ -139,7 +139,7 @@ class HtmlView extends BaseHtmlView {
                 $table->generate_line();
             }
             $table->generate_table('Role');
-            $target = 'administrator/index.php?option=com_ra_members&view=role&member_id=' . $this->item->member_id;
+            $target = 'administrator/index.php?option=com_ra_members&view=role&layout=edit&member_id=' . $this->item->member_id;
             echo $this->toolsHelper->buildButton($target, 'New Role');
         }
     }

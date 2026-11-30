@@ -1,8 +1,7 @@
 <?php
 
 /**
- * @version    1.0.0
- * @package    com_ra_members
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Model;
@@ -16,35 +15,30 @@ use Joomla\CMS\Table\Table;
 use Joomla\CMS\Event\Model;
 use Joomla\CMS\Language\Text;
 
-class OrganisationModel extends AdminModel
-{
+class OrganisationModel extends AdminModel {
+
     protected $text_prefix = 'COM_RA_MEMBERS';
-
     public $typeAlias = 'com_ra_members.organisation';
-
     protected $item = null;
 
-    public function getTable($type = 'Organisation', $prefix = 'Administrator', $config = [])
-    {
+    public function getTable($type = 'Organisation', $prefix = 'Administrator', $config = []) {
         return parent::getTable($type, $prefix, $config);
     }
 
-    public function getForm($data = [], $loadData = true)
-    {
+    public function getForm($data = [], $loadData = true) {
         $form = $this->loadForm(
-            'com_ra_members.organisation',
-            'organisation',
-            [
-                'control' => 'jform',
-                'load_data' => $loadData,
-            ]
+                'com_ra_members.organisation',
+                'organisation',
+                [
+                    'control' => 'jform',
+                    'load_data' => $loadData,
+                ]
         );
 
         return empty($form) ? false : $form;
     }
 
-    protected function loadFormData()
-    {
+    protected function loadFormData() {
         $data = Factory::getApplication()->getUserState('com_ra_members.edit.organisation.data', []);
 
         if (empty($data)) {
@@ -58,8 +52,7 @@ class OrganisationModel extends AdminModel
         return $data;
     }
 
-    public function getItem($pk = null)
-    {
+    public function getItem($pk = null) {
         if ($item = parent::getItem($pk)) {
             if (isset($item->params)) {
                 $item->params = json_encode($item->params);
@@ -73,13 +66,13 @@ class OrganisationModel extends AdminModel
         return $item;
     }
 
-    protected function prepareTable($table)
-    {
+    protected function prepareTable($table) {
         if (empty($table->id) && @$table->ordering === '') {
-            $db = $this->getDbo();
+            $db = $this->getDatabase();
             $db->setQuery('SELECT MAX(ordering) FROM #__ra_organisations');
             $max = $db->loadResult();
             $table->ordering = $max + 1;
         }
     }
+
 }

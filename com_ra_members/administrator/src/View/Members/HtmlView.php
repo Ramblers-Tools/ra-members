@@ -2,6 +2,7 @@
 
 /**
  * 29/09/26 CB move Cancel button the the right
+ * 29/11/26 CB prepare for Joomla 6 by removing references to SidebarHelper
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\View\Members;
@@ -10,14 +11,11 @@ namespace Ramblers\Component\Ra_members\Administrator\View\Members;
 defined('_JEXEC') or die;
 
 use \Joomla\CMS\Factory;
-use \Joomla\CMS\Form\Form;
-use \Joomla\CMS\HTML\Helpers\Sidebar;
 use \Joomla\CMS\Language\Text;
 use \Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use \Joomla\CMS\Toolbar\Toolbar;
 use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\CMS\User\CurrentUserInterface;
-use \Joomla\Component\Content\Administrator\Extension\ContentComponent;
 use Ramblers\Component\Ra_mailman\Site\Helpers\Mailhelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
@@ -58,7 +56,6 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
 
         $this->addToolbar();
 
-        $this->sidebar = Sidebar::render();
         parent::display($tpl);
     }
 
@@ -106,8 +103,6 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
             }
         }
         ToolbarHelper::cancel('members.cancel', 'Return to Dashboard');
-        // Set sidebar action
-        Sidebar::setAction('index.php?option=com_ra_members&view=members');
     }
 
     /**
