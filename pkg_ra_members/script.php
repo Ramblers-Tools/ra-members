@@ -4,6 +4,7 @@
  * Package Installation script
  * 25/10/26 CB Created from ra-treasurer
  * 30/11/26 CB record original version in preflight; plain links in postflight (buildButton not available here)
+ * 30/11/26 CB require pkg_ra_tools 4.4.3 (user plugin without per-user messages, needed for large imports)
  */
 defined('_JEXEC') or die;
 
@@ -15,7 +16,12 @@ use Joomla\CMS\Language\Text;
 class pkg_ra_membersInstallerScript {
 
     private const MINIMUM_MAILMAN_VERSION = '5.1.3';
+    // com_ra_tools: every Tools class and method used by RA Members exists from 4.0.16
     private const MINIMUM_TOOLS_VERSION = '4.0.16';
+    // pkg_ra_tools 4.4.3 brings plg_user_ra_profiles 1.0.16, which no longer queues
+    // messages for every user created - needed for large member imports.
+    // (com_ra_tools inside that package is still 4.4.2, so check the package itself)
+    private const MINIMUM_TOOLS_PACKAGE_VERSION = '4.4.3';
 
     private ?string $original_version = null;
     private bool $reconfigure_message = false;
@@ -87,6 +93,13 @@ class pkg_ra_membersInstallerScript {
         $toolsVersion = $this->getInstalledVersion('com_ra_tools');
         if ($toolsVersion === null || version_compare($toolsVersion, self::MINIMUM_TOOLS_VERSION, '<')) {
             return $this->fail('RA Members requires com_ra_tools ' . self::MINIMUM_TOOLS_VERSION . ' or later; found ' . ($toolsVersion ?: 'not installed') . '.');
+        }
+
+        // Check the RA Tools package
+        $toolsPackageVersion = $this->getInstalledVersion('pkg_ra_tools');
+        if ($toolsPackageVersion === null || version_compare($toolsPackageVersion, self::MINIMUM_TOOLS_PACKAGE_VERSION, '<')) {
+            return $this->fail('RA Members requires the RA Tools package (pkg_ra_tools) ' . self::MINIMUM_TOOLS_PACKAGE_VERSION
+                    . ' or later; found ' . ($toolsPackageVersion ?: 'not installed') . '. Please upgrade RA Tools first.');
         }
 
         // Check com_ra_mailman
