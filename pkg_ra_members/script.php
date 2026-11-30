@@ -3,6 +3,7 @@
 /*
  * Package Installation script
  * 25/10/26 CB Created from ra-treasurer
+ * 30/11/26 CB record original version in preflight; plain links in postflight (buildButton not available here)
  */
 defined('_JEXEC') or die;
 
@@ -15,6 +16,9 @@ class pkg_ra_membersInstallerScript {
 
     private const MINIMUM_MAILMAN_VERSION = '5.1.3';
     private const MINIMUM_TOOLS_VERSION = '4.0.16';
+
+    private ?string $original_version = null;
+    private bool $reconfigure_message = false;
 
     private function getInstalledVersion(string $element = 'com_ra_members'): ?string {
         $db = Factory::getContainer()->get('DatabaseDriver');
@@ -66,8 +70,8 @@ class pkg_ra_membersInstallerScript {
             $this->red('Please review and update the configuration settings for com_ra_members.');
         }
         $message = '<b>Useful links</b><br>'
-                . $this->buildButton('/index.php?option=com_ra_tools&view=dashboard', 'Dashboard', false, 'granite') . '<br>'
-                . $this->buildButton('/index.php?option=com_config&view=component&component=com_ra_members', 'Configure');
+                . '<a class="btn btn-secondary btn-sm" href="index.php?option=com_ra_tools&view=dashboard">Dashboard</a> '
+                . '<a class="btn btn-secondary btn-sm" href="index.php?option=com_config&view=component&component=com_ra_members">Configure</a>';
         echo $message;
         return true;
     }
@@ -77,6 +81,7 @@ class pkg_ra_membersInstallerScript {
         if ($type === 'uninstall') {
             return true;
         }
+        $this->original_version = $this->getInstalledVersion();
 
         // Check com_ra_tools
         $toolsVersion = $this->getInstalledVersion('com_ra_tools');
