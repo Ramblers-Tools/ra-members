@@ -16,6 +16,10 @@
  * 24/09/26 CB add SharedUserNameResolver
  * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  * 30/11/26 CB only one import at a time (MySQL named lock)
+ * 30/11/26 CB manual intervention message identifies the member, the Joomla user and the linked profiles
+ * 30/11/26 CB writeLog, so messages are no longer shown twice
+ * 30/11/26 CB no message for each profile or subscription created (the report gives the counts)
+ * 30/11/26 CB use the user's placeholder profile (from plg_user_ra_profiles) rather than create a second profile
  */
 
 namespace Ramblers\Component\Ra_members\Site\Helper;
@@ -174,7 +178,6 @@ class LoadHelper {
             $name = $this->buildUserName($member) ?: (string) $userId;
             $email = $this->normaliseScalar($member['email'] ?? null) ?: '';
             $this->new_subs[] = $name . ',' . $email;
-            $this->messages[] = 'Subscription created to list ' . $this->primary_list;
         } else {
             $this->messages[] = 'Error creating subscription to list ' . $this->primary_list . ': ' . $this->mailHelper->message;
         }
@@ -182,7 +185,7 @@ class LoadHelper {
 
     private function failLoad(string $message): bool {
         $this->messages[] = $message;
-        $this->logMessage($message, '3');
+        $this->writeLog($message, '3');
         return false;
     }
 
@@ -220,6 +223,23 @@ class LoadHelper {
         $rows = $this->db->loadObjectList();
 
         return is_array($rows) ? $rows : array();
+    }
+
+    /**
+     * The placeholder profile for a Joomla user: created by plg_user_ra_profiles when the
+     * user is created (home_group ZZ99), or by self-registration. It has no membership
+     * number and no memberRef. Returned only if there is exactly one, so that a profile
+     * belonging to another member who shares the account is never taken over.
+     */
+    private function findPlaceholderProfile($userId) {
+        $placeholders = array();
+        foreach ($this->getProfilesByUserId($userId) as $profile) {
+            if ($this->normaliseScalar($profile->membershipNo ?? null) === null
+                    && $this->normaliseScalar($profile->memberRef ?? null) === null) {
+                $placeholders[] = $profile;
+            }
+        }
+        return count($placeholders) === 1 ? $placeholders[0] : null;
     }
 
     private function getUserColumns() {
@@ -286,8 +306,26 @@ class LoadHelper {
             $this->toolsHelper->sendEmail($to, '', 'Membership sync conflict for shared email', $message);
         }
 
-        $this->messages[] = 'Manual intervention required for memberRef ' . $memberRef . ': ' . $reason;
-        $this->logMessage('Manual intervention required for memberRef ' . $memberRef . ': ' . $reason, '3');
+        // The on-screen message and log must identify the record by themselves:
+        // memberRef is not present in an Insight CSV import
+        $e = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        // Starts with the membership number; the Joomla username is always the email address
+        $summary = ($membershipNo ?? 'memberRef ' . (string) $memberRef) . ': ';
+        $summary .= 'Manual intervention required (' . $reason . '), file has "' . $this->buildUserName($member) . '", '
+                . ($email ?? 'no email') . '.';
+        if (is_object($user) && !empty($user->id)) {
+            $summary .= ' Joomla user ' . (int) $user->id . ' is "' . $user->name . '", ' . $user->email . '.';
+        }
+        if (!empty($profiles)) {
+            $linked = array();
+            foreach ($profiles as $profile) {
+                $linked[] = (string) ($profile->membershipNo ?? 'profile ' . (int) $profile->member_id);
+            }
+            $summary .= ' Also linked to ' . implode(', ', $linked) . '.';
+        }
+
+        $this->messages[] = $e($summary);
+        $this->writeLog($summary, '3');
     }
 
     private function notifyDuplicateFeedEmail($email, $user = null, array $profiles = array()) {
@@ -350,7 +388,7 @@ class LoadHelper {
 
         $this->duplicateFeedNotifications[$key] = true;
         $this->messages[] = 'Manual intervention required for duplicate feed email ' . $email;
-        $this->logMessage('Manual intervention required for duplicate feed email ' . $email, '3');
+        $this->writeLog('Manual intervention required for duplicate feed email ' . $email, '3');
     }
 
     private function resolveProfileRow($member) {
@@ -826,7 +864,7 @@ class LoadHelper {
         }
 
         $this->messages[] = $message;
-        $this->logMessage($message, '3');
+        $this->writeLog($message, '3');
 
         return $fallback;
     }
@@ -839,7 +877,7 @@ class LoadHelper {
         return $this->db->quote($value);
     }
 
-    private function mapMemberToProfileData($member, $existingProfile = null, $userId = null) {
+    private function mapMemberToProfileData($member, $existingProfile = null, $userId = null, $isPlaceholder = false) {
         $columns = $this->getProfileColumns();
         $data = array_intersect_key($member, $columns);
 
@@ -860,7 +898,8 @@ class LoadHelper {
         // home_group currently duplicates the source groupCode. Keep legacy
         // profiles usable until that redundancy is removed by ensuring a blank
         // value is populated by either import path.
-        $existingHomeGroup = is_object($existingProfile) ? $this->normaliseScalar($existingProfile->home_group ?? null) : null;
+        // A placeholder's group (ZZ99) and name are replaced by the imported values
+        $existingHomeGroup = (is_object($existingProfile) && !$isPlaceholder) ? $this->normaliseScalar($existingProfile->home_group ?? null) : null;
 
         if (array_key_exists('home_group', $columns) && $existingHomeGroup === null) {
             $incomingHomeGroup = $this->normaliseScalar($member['home_group'] ?? null);
@@ -874,7 +913,7 @@ class LoadHelper {
             }
         }
 
-        if (array_key_exists('preferred_name', $columns) && (!is_object($existingProfile) || empty($existingProfile->member_id))) {
+        if (array_key_exists('preferred_name', $columns) && (!is_object($existingProfile) || empty($existingProfile->member_id) || $isPlaceholder)) {
             $data['preferred_name'] = $this->buildPreferredName($member);
         }
 
@@ -1002,7 +1041,18 @@ class LoadHelper {
                 return false;
             }
 
-            $data = $this->mapMemberToProfileData($member, $profileRow, $userId);
+            // Creating the user (or self-registration) may already have given it a placeholder profile
+            $isPlaceholder = false;
+            if (!is_object($profileRow) && (int) $userId > 0) {
+                $placeholder = $this->findPlaceholderProfile((int) $userId);
+                if ($placeholder !== null) {
+                    $profileRow = $placeholder;
+                    $isPlaceholder = true;
+                    $reusedLegacyProfile = true;
+                }
+            }
+
+            $data = $this->mapMemberToProfileData($member, $profileRow, $userId, $isPlaceholder);
             $changes = array();
             $isNewProfile = !is_object($profileRow) || empty($profileRow->member_id);
 
@@ -1061,7 +1111,7 @@ class LoadHelper {
         } catch (\Throwable $exception) {
             $this->db->transactionRollback();
             $this->messages[] = 'Error syncing member ' . $memberRef . ': ' . $exception->getMessage();
-            $this->logMessage('Error syncing member ' . $memberRef . ': ' . $exception->getMessage(), '3');
+            $this->writeLog('Error syncing member ' . $memberRef . ': ' . $exception->getMessage(), '3');
             return false;
         }
     }
@@ -1088,7 +1138,7 @@ class LoadHelper {
         }
         $message = 'Another member import is already running on this site. Please wait for it to finish, then try again.';
         $this->messages[] = $message;
-        $this->logMessage($message, '3');
+        $this->writeLog($message, '3');
         return false;
     }
 
@@ -1272,7 +1322,7 @@ class LoadHelper {
             }
         } catch (\Throwable $exception) {
             $this->messages[] = 'Unable to identify lapsed Insight profiles: ' . $exception->getMessage();
-            $this->logMessage('Unable to identify lapsed Insight profiles: ' . $exception->getMessage(), '3');
+            $this->writeLog('Unable to identify lapsed Insight profiles: ' . $exception->getMessage(), '3');
         }
     }
 
@@ -1294,7 +1344,17 @@ class LoadHelper {
                 }
             }
 
-            $data = $this->mapMemberToProfileData($member, $profileRow, $userId);
+            // Creating the user (or self-registration) may already have given it a placeholder profile
+            $isPlaceholder = false;
+            if (!is_object($profileRow) && (int) $userId > 0) {
+                $placeholder = $this->findPlaceholderProfile((int) $userId);
+                if ($placeholder !== null) {
+                    $profileRow = $placeholder;
+                    $isPlaceholder = true;
+                }
+            }
+
+            $data = $this->mapMemberToProfileData($member, $profileRow, $userId, $isPlaceholder);
             $changes = array();
             $isNewProfile = !is_object($profileRow) || empty($profileRow->member_id);
 
@@ -1318,7 +1378,6 @@ class LoadHelper {
             if ($isNewProfile) {
                 $this->count_new_profiles++;
                 $this->createProfileAudit($this->getProfileReference($profile), 'C', '', null, '');
-                $this->messages[] = 'Created profile for membership number ' . $membershipNo . '.';
             } elseif ($changes === []) {
                 $this->count_not_updated++;
             } else {
@@ -1338,7 +1397,7 @@ class LoadHelper {
         } catch (\Throwable $exception) {
             $this->db->transactionRollback();
             $this->messages[] = 'Error syncing membership number ' . $membershipNo . ': ' . $exception->getMessage();
-            $this->logMessage('Insight sync error for membership number ' . $membershipNo . ': ' . $exception->getMessage(), '3');
+            $this->writeLog('Insight sync error for membership number ' . $membershipNo . ': ' . $exception->getMessage(), '3');
             return false;
         }
     }
@@ -1391,7 +1450,7 @@ class LoadHelper {
         $this->primary_list = $this->getDefaultList($code);
         if (!$this->primary_list) {
             $message = 'Unable to find Primary list for ' . $code;
-            $this->logMessage($message, 1);
+            $this->writeLog($message, 1);
             $this->messages[] = $message;
             return false;
         }
@@ -1417,6 +1476,14 @@ class LoadHelper {
      */
     public function logMessage($text, $record_type = '3') {
         $this->messages[] = $text;
+        $this->writeLog($text, $record_type);
+    }
+
+    /**
+     * Write to the log file only - for messages already added to $this->messages,
+     * which would otherwise be shown twice
+     */
+    private function writeLog($text, $record_type = '3') {
         $query = $this->db->getQuery(true);
 
         $query->insert('#__ra_logfile')
