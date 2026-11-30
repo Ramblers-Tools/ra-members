@@ -88,6 +88,7 @@ $reports = [
     'Volunteers' => 'administrator/index.php?option=com_ra_members&task=reports.generalReport&mode=V',
     'Affiliate Members' => 'administrator/index.php?option=com_ra_members&task=reports.generalReport&mode=A',
     'Lapsed members' => 'administrator/index.php?option=com_ra_members&task=reports.lapsedMembers',
+    'Histogram of values' => 'administrator/index.php?option=com_ra_members&task=reports.histogramMenu',
     'Members with duplicate names' => 'administrator/index.php?option=com_ra_members&task=reports.duplicateNames',
     'Members joined Area, by month' => 'administrator/index.php?option=com_ra_members&task=reports.analyseJoinedArea',
     'Members joined Group, by month' => 'administrator/index.php?option=com_ra_members&task=reports.analyseJoinedGroup',

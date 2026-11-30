@@ -1,10 +1,6 @@
 <?php
 /**
- * @version    1.0.0
- * @package    com_ra_members
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2026 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 defined('_JEXEC') or die;
 
@@ -13,19 +9,20 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Layout\LayoutHelper;
 use Joomla\CMS\Router\Route;
+use \Joomla\Database\DatabaseInterface;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 // Import CSS
 $wa = $this->document->getWebAssetManager();
 $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
 
-$listOrder  = $this->escape($this->state->get('list.ordering'));
-$listDirn   = $this->escape($this->state->get('list.direction'));
+$listOrder = $this->escape($this->state->get('list.ordering'));
+$listDirn = $this->escape($this->state->get('list.direction'));
 $groupsOnly = $this->state->get('filter.record_type') === 'G';
 
 $objHelper = new ToolsHelper;
-$db        = Factory::getDbo();
-$self      = 'index.php?option=com_ra_members&view=organisations';
+$db = Factory::getContainer()->get(DatabaseInterface::class);
+$self = 'index.php?option=com_ra_members&view=organisations';
 
 if ($this->params->get('show_page_heading')) {
     echo '<div class="page-header"><h1>' . $this->escape($this->params->get('page_heading')) . '</h1></div>' . PHP_EOL;
@@ -100,7 +97,7 @@ if (empty($this->items)) {
         if (!$groupsOnly) {
             echo '<td class="d-none d-md-table-cell">';
             if ($item->record_type == 'A') {
-                $safeCode   = $db->escape($item->code);
+                $safeCode = $db->escape($item->code);
                 $groupCount = $objHelper->getValue('SELECT COUNT(id) FROM #__ra_groups WHERE code LIKE "' . $safeCode . '%"');
                 if ($groupCount > 0) {
                     echo $groupCount;
@@ -111,7 +108,7 @@ if (empty($this->items)) {
 
         echo '<td class="d-none d-md-table-cell">';
         $sql_count = 'SELECT COUNT(member_id) FROM #__ra_profiles WHERE membershipNo IS NOT NULL AND ';
-        $safeCode  = $db->escape($item->code);
+        $safeCode = $db->escape($item->code);
         if ($item->record_type == 'A') {
             $memberCount = $objHelper->getValue($sql_count . 'home_group LIKE "' . $safeCode . '%"');
         } else {

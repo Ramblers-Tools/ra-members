@@ -1,11 +1,6 @@
 <?php
 
 /**
- * @version    1.1.8
- * @package    com_ra_members
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2026 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 19/05/26 CB jointMembers
  * 05/06/26 CB show group code unless scope is G, use scope for Analysis of members by group
  * 22/06/26 CB new reports for Volunteers, Affiliates
@@ -15,6 +10,7 @@
  * 13/07/26 CB recentJoiners - sort by date withing Group
  * 27/07/26 CB recentSubscriptions, reinstate resetUsers
  * 05/09/26 CB addressLabels
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -29,6 +25,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Database\DatabaseInterface;
 use Joomla\Utilities\ArrayHelper;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Ramblers\Component\Ra_mailman\Site\Helpers\Mailhelper;
@@ -54,7 +51,7 @@ class ReportsController extends AdminController {
 
     public function __construct() {
         parent::__construct();
-        $this->db = Factory::getDbo();
+        $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->toolsHelper = new ToolsHelper;
         $this->mailHelper = new MailHelper;
         $this->app = Factory::getApplication();
@@ -101,7 +98,7 @@ class ReportsController extends AdminController {
         $sql .= $this->buildCriterion('AND', 'p.home_group');
 
         if ($mode === 1) {
-            $sql .= "AND (u.id IS NULL OR u.email IS NULL OR TRIM(u.email) = '') ";         
+            $sql .= "AND (u.id IS NULL OR u.email IS NULL OR TRIM(u.email) = '') ";
             $reportName = 'AddressLabelsWithoutEmail';
         } else {
             $reportName = 'AddressLabelsAllMembers';
@@ -135,40 +132,6 @@ class ReportsController extends AdminController {
 
         $table->generate_table();
         $this->app->close();
-    }
-
-    public function analyseListMembership() {
-        ToolBarHelper::title($this->prefix . 'Analysis of members by group');
-        echo $this->breadcrumbs;
-        echo '<h4>Scope ' . $this->subheading . '</h4>';
-        $header = 'Status,Group,Count';
-
-        $sql = 'SELECT l.id, l.`group_code`, l.`name`';
-        $sql .= 'FROM `#__ra_mail_lists` AS l ';
-        $sql .= 'WHERE l.`group_code` = l.`group_primary`';
-        $sql .= $this->buildCriterion('AND', 'l.group_code');
-        $lists = $this->toolsHelper->getRows($sql);
-        foreach ($lists as $list) {
-            echo '<h4>' . $list->group_code . ': ' . $list->name . '</h4>';
-            $table = new ToolsTable();
-            $table->add_header($header);
-
-            $sql = 'SELECT l.state, p.home_group, COUNT(l.id) As `Cnt`';
-            $sql .= 'FROM `#__ra_mail_lists` AS l ';
-            $sql .= 'INNER JOIN `#__ra_mail_subscriptions` AS s ON s.list_id = l.id ';
-            $sql .= 'INNER JOIN `#__ra_profiles` AS p ON p.id = s.user_id ';
-            $sql .= 'WHERE  l.`id`=' . $list->id;
-            $sql .= ' GROUP BY l.state, l.`group_code`,p.home_group';
-            $rows = $this->toolsHelper->getRows($sql);
-            foreach ($rows as $row) {
-                $table->add_item($row->state);
-                $table->add_item($row->home_group);
-                $table->add_item($row->Cnt);
-                $table->generate_line();
-            }
-            $table->generate_table();
-        }
-        echo $this->toolsHelper->backButton($this->back);
     }
 
     public function analyseJoinedArea() {
@@ -205,6 +168,40 @@ class ReportsController extends AdminController {
         $back = 'administrator/index.php?option=com_ra_members&view=reports&scope=' . $this->scope;
         $criteria = $this->buildCriterion(' ', 'home_group');
         $this->toolsHelper->showMonthMatrix($field, $table, $criteria, $title, $link, $back);
+    }
+
+    public function analyseListMembership() {
+        ToolBarHelper::title($this->prefix . 'Analysis of members by group');
+        echo $this->breadcrumbs;
+        echo '<h4>Scope ' . $this->subheading . '</h4>';
+        $header = 'Status,Group,Count';
+
+        $sql = 'SELECT l.id, l.`group_code`, l.`name`';
+        $sql .= 'FROM `#__ra_mail_lists` AS l ';
+        $sql .= 'WHERE l.`group_code` = l.`group_primary`';
+        $sql .= $this->buildCriterion('AND', 'l.group_code');
+        $lists = $this->toolsHelper->getRows($sql);
+        foreach ($lists as $list) {
+            echo '<h4>' . $list->group_code . ': ' . $list->name . '</h4>';
+            $table = new ToolsTable();
+            $table->add_header($header);
+
+            $sql = 'SELECT l.state, p.home_group, COUNT(l.id) As `Cnt`';
+            $sql .= 'FROM `#__ra_mail_lists` AS l ';
+            $sql .= 'INNER JOIN `#__ra_mail_subscriptions` AS s ON s.list_id = l.id ';
+            $sql .= 'INNER JOIN `#__ra_profiles` AS p ON p.id = s.user_id ';
+            $sql .= 'WHERE  l.`id`=' . $list->id;
+            $sql .= ' GROUP BY l.state, l.`group_code`,p.home_group';
+            $rows = $this->toolsHelper->getRows($sql);
+            foreach ($rows as $row) {
+                $table->add_item($row->state);
+                $table->add_item($row->home_group);
+                $table->add_item($row->Cnt);
+                $table->generate_line();
+            }
+            $table->generate_table();
+        }
+        echo $this->toolsHelper->backButton($this->back);
     }
 
     private function breadcrumbsExtra($label, $report) {
@@ -485,8 +482,10 @@ class ReportsController extends AdminController {
         $sql .= 'FROM #__ra_profiles AS p ';
         $sql .= 'WHERE ' . $criterion;
         $sql .= $this->buildCriterion('AND', 'p.home_group');
-        $sql .= 'ORDER BY p.home_group, p.preferred_name, p.membershipNo'; //
-        echo "$sql<br>";
+        $sql .= 'ORDER BY p.home_group, p.preferred_name, p.membershipNo';
+        if (JDEBUG) {
+            echo "$sql<br>";
+        }
         $table = new ToolsTable();
         if ($this->scope == 'G') {
             $heading = '';
@@ -513,17 +512,95 @@ class ReportsController extends AdminController {
         echo $this->toolsHelper->backButton($this->back);
     }
 
+    public function histogram() {
+        echo $this->breadcrumbs . $this->breadcrumbsExtra('Histogram Menu', 'histogramMenu');
+        echo '<h4>Scope ' . $this->subheading . '</h4>';
+
+        $field = $this->getHistogramField();
+        $this->scope = $this->app->input->getWord('scope', '');
+        $fieldName = $this->db->quoteName($field);
+        $sql = 'SELECT COUNT(*) AS cnt, ' . $fieldName . ' FROM #__ra_profiles ';
+        $sql .= $this->buildCriterion('WHERE', 'home_group');
+        $sql .= ' GROUP BY ' . $fieldName;
+        $sql .= ' ORDER BY ' . $fieldName;
+        $table = new ToolsTable();
+        echo "$sql<br>";
+        $table->add_header('Value,Count');
+        echo '<b>Analysis by ' . $field . '</b><br>';
+        $rows = $this->toolsHelper->getRows($sql);
+        $count = 0;
+        $target = 'administrator/index.php?option=com_ra_members&task=reports.showDetail' . '&scope=' . rawurlencode($this->scope);
+        foreach ($rows as $row) {
+            $table->add_item($row->$field);
+            if ($row->cnt < 10) {
+                $link = $target . '&field=' . rawurlencode($field);
+                $link .= '&value=';
+                if (is_null($row->$field)) {
+                    $link .= 'NULL';
+                } else {
+                    $value = (string) $row->$field;
+                    $link .= rawurlencode($value);
+                }
+                $table->add_item($this->toolsHelper->buildLink($link, $row->cnt, true));
+            } else {
+                $table->add_item($row->cnt);
+            }
+            $count += $row->cnt;
+            $table->generate_line();
+        }
+        $table->generate_table();
+        echo $count . ' records found<br>';
+        $back = 'administrator/index.php?option=com_ra_members&task=reports.histogramMenu&scope=' . $this->scope;
+        echo $this->toolsHelper->backButton($back);
+    }
+
+    private function getHistogramField(): string {
+        $allowedFields = [
+            'membershipstatus' => 'membershipStatus',
+            'membertype' => 'MemberType',
+            'memberterm' => 'MemberTerm',
+            'teamstatus' => 'teamStatus',
+            'volunteer' => 'volunteer',
+        ];
+        $requestedField = strtolower($this->app->input->getWord('field', ''));
+
+        if (!isset($allowedFields[$requestedField])) {
+            throw new \RuntimeException('Invalid histogram field.', 400);
+        }
+
+        return $allowedFields[$requestedField];
+    }
+
+    public function histogramMenu() {
+        ToolBarHelper::title('Histogram Reports');
+        echo $this->breadcrumbs;
+        echo '<h4>Scope ' . $this->subheading . '</h4>';
+        echo 'These reports show all the different values that are present for the given field<br>';
+        $target = 'administrator/index.php?option=com_ra_members&task=reports.histogram&scope=' . $this->scope . '&field=';
+        echo '<ul>';
+        echo '<li>' . $this->toolsHelper->buildLink($target . 'membershipStatus', 'Membership status') . '</li>';
+        echo '<li>' . $this->toolsHelper->buildLink($target . 'MemberType', 'Member type') . '</li>';
+        echo '<li>' . $this->toolsHelper->buildLink($target . 'MemberTerm', 'Member term') . '</li>';
+        echo '<li>' . $this->toolsHelper->buildLink($target . 'teamstatus', 'Team status') . '</li>';
+        echo '<li>' . $this->toolsHelper->buildLink($target . 'volunteer', 'Volunteer') . '</li>';
+        //       echo '<li>' . $this->toolsHelper->buildLink($target . '', 'Team status') . '</li>';
+
+        echo '</ul>';
+
+        echo $this->toolsHelper->backButton($this->back);
+    }
+
     public function jointMembers() {
         ToolBarHelper::title('Joint Members');
         echo $this->breadcrumbs;
         echo '<h4>Scope ' . $this->subheading . '</h4>';
-        $sql = 'SELECT a.home_group, a.lastName, a.firstName, a.membershipNo, a.jointWith, ';
+        $sql = 'SELECT p.home_group, p.lastName, p.firstName, p.membershipNo, p.jointWith, ';
         $sql .= 'j.lastName AS jointLast, j.firstName AS jointFirst ';
-        $sql .= 'FROM #__ra_profiles AS a ';
-        $sql .= 'LEFT JOIN #__ra_profiles AS j ON j.membershipNo = a.jointWith ';
-        $sql .= 'WHERE a.jointWith IS NOT NULL ';
+        $sql .= 'FROM #__ra_profiles AS p ';
+        $sql .= 'LEFT JOIN #__ra_profiles AS j ON j.membershipNo = p.jointWith ';
+        $sql .= 'WHERE p.jointWith IS NOT NULL ';
         $sql .= $this->buildCriterion('AND', 'p.home_group');
-        $sql .= 'ORDER BY a.home_group, a.lastName, a.firstName, a.membershipNo';
+        $sql .= 'ORDER BY p.home_group, p.lastName, p.firstName, p.membershipNo';
         $table = new ToolsTable();
         if ($this->scope == 'G') {
             $heading = '';
@@ -639,37 +716,6 @@ class ReportsController extends AdminController {
         }
     }
 
-    public function membersByGroup() {
-        ToolBarHelper::title('Members by Group');
-        echo $this->breadcrumbs;
-        echo '<h4>Scope ' . $this->subheading . '</h4>';
-        $table = new ToolsTable();
-        $headers = 'Group,Total members,With email,%';
-        $table->add_header($headers);
-        $sql = 'SELECT home_group, COUNT(*) as cnt FROM #__ra_profiles ';
-        $sql .= $this->buildCriterion('WHERE', 'home_group');
-        $sql .= ' GROUP BY home_group ';
-        $sql .= 'ORDER BY home_group';
-        $areas = $this->toolsHelper->getRows($sql);
-        foreach ($areas as $area) {
-            $table->add_item($area->home_group);
-            $table->add_item($area->cnt);
-            $tot = $area->cnt;
-            $sql = 'SELECT COUNT(*) as cnt FROM #__ra_profiles AS p ';
-            $sql .= 'INNER JOIN #__users AS u ON u.id = p.id ';
-            $sql .= 'WHERE u.email IS NOT NULL ';
-            $sql .= 'AND p.home_group="' . $area->home_group . '"';
-
-            $with = $this->toolsHelper->getValue($sql);
-            $table->add_item($with);
-            $percent = $with * 100 / $tot;
-            $table->add_item(round($percent));
-            $table->generate_line();
-        }
-        $table->generate_table();
-        echo $this->toolsHelper->backButton($this->back);
-    }
-
     public function memberStatistics() {
         ToolBarHelper::title('Membership statistics');
         echo $this->breadcrumbs;
@@ -741,16 +787,16 @@ class ReportsController extends AdminController {
         }
 
         /*
-        $table->add_item('1 Member / 2 Affiliate');
-        $criterion = $operator . 'teamStatus="';
-        $one = $this->toolsHelper->getValue($sql . $criterion . 'Member' . '"');
-        $two = $this->toolsHelper->getValue($sql . $criterion . 'Affiliate' . '"');
-        $table->add_item($one);
-        $table->add_item($two);
-        $balance = $tot - $one - $two;
-        $table->add_item($balance);
-        $table->generate_line();
-*/
+          $table->add_item('1 Member / 2 Affiliate');
+          $criterion = $operator . 'teamStatus="';
+          $one = $this->toolsHelper->getValue($sql . $criterion . 'Member' . '"');
+          $two = $this->toolsHelper->getValue($sql . $criterion . 'Affiliate' . '"');
+          $table->add_item($one);
+          $table->add_item($two);
+          $balance = $tot - $one - $two;
+          $table->add_item($balance);
+          $table->generate_line();
+         */
 
         $table->add_item('1 Active / 2 Pending');
         $criterion = $operator . 'membershipStatus="';
@@ -824,33 +870,70 @@ class ReportsController extends AdminController {
         $one = $this->toolsHelper->getValue($sql . $criterion);
         echo 'Walk Programme Opt-Out ' . $one . '<br>';
         echo '<br>';
-        $this->histogram('teamStatus');
-
-        if (JDEBUG) {
-//            $this->histogram('MemberType');
-//            $this->histogram('MemberTerm');            
-//            $this->histogram('volunteer');
-        }
         echo $this->toolsHelper->backButton($this->back);
     }
 
-    public function histogram($field) {
-        $sql = 'SELECT COUNT(*) AS cnt, ' . $field . ' FROM #__ra_profiles ';
-        $sql .= $this->buildCriterion('WHERE', 'home_group');
-        $sql .= ' GROUP BY ' . $field;
-        $sql .= ' ORDER BY ' . $field;
+    public function membersByGroup() {
+        ToolBarHelper::title('Members by Group');
+        echo $this->breadcrumbs;
+        echo '<h4>Scope ' . $this->subheading . '</h4>';
         $table = new ToolsTable();
-        $table->add_header( 'Value,Count');
- //       $this->toolsHelper->showSql($sql);
-        echo '<b>Analysis by ' . $field . '</b><br>';
-        $rows = $this->toolsHelper->getRows($sql);
-        foreach ($rows as $row) {
-            
-            $table->add_item($row->$field);
-            $table->add_item($row->cnt);
+        $headers = 'Group,Total members,With email,%';
+        $table->add_header($headers);
+        $sql = 'SELECT home_group, COUNT(*) as cnt FROM #__ra_profiles ';
+        $sql .= $this->buildCriterion('WHERE', 'home_group');
+        $sql .= ' GROUP BY home_group ';
+        $sql .= 'ORDER BY home_group';
+        $areas = $this->toolsHelper->getRows($sql);
+        foreach ($areas as $area) {
+            $table->add_item($area->home_group);
+            $table->add_item($area->cnt);
+            $tot = $area->cnt;
+            $sql = 'SELECT COUNT(*) as cnt FROM #__ra_profiles AS p ';
+            $sql .= 'INNER JOIN #__users AS u ON u.id = p.id ';
+            $sql .= 'WHERE u.email IS NOT NULL ';
+            $sql .= 'AND p.home_group="' . $area->home_group . '"';
+
+            $with = $this->toolsHelper->getValue($sql);
+            $table->add_item($with);
+            $percent = $with * 100 / $tot;
+            $table->add_item(round($percent));
             $table->generate_line();
         }
         $table->generate_table();
+        echo $this->toolsHelper->backButton($this->back);
+    }
+
+    public function ramblersJoinedDate() {
+        echo $this->breadcrumbs . $this->breadcrumbsExtra('Members joined Group, by month', 'analyseJoinedGroup');
+        echo '<h4>Scope ' . $this->subheading . '</h4>';
+        $year = $this->app->input->getInt('year', '2025');
+        $month = $this->app->input->getInt('month', '5');
+        ToolBarHelper::title('Members joined Group for ' . $month . '/' . $year);
+        $sql = 'SELECT home_group, membershipNo, preferred_name, teamRelationshipFrom, membershipEndDate, ';
+        $sql .= 'memberType, memberTerm, volunteer ';
+        $sql .= 'FROM #__ra_profiles ';
+        $sql .= 'WHERE YEAR(teamRelationshipFrom)="' . $year . '" AND MONTH(teamRelationshipFrom)="' . $month . '" ';
+        $sql .= $this->buildCriterion('AND', 'home_group');
+        $sql .= 'ORDER BY home_group, preferred_name';
+        $rows = $this->toolsHelper->getRows($sql);
+        $table = new ToolsTable;
+        $table->add_header('Group,Membership Number,Preferred name,Join Date,Membership Expiry Date,Type,Term,Volunteer');
+        foreach ($rows as $row) {
+            $table->add_item($row->home_group);
+            $table->add_item($row->membershipNo);
+            $table->add_item($row->preferred_name);
+            $table->add_item(HTMLHelper::_('date', $row->teamRelationshipFrom, 'd M Y'));
+            $table->add_item(HTMLHelper::_('date', $row->membershipEndDate, 'd M y'));
+            $table->add_item($row->memberType);
+            $table->add_item($row->memberTerm);
+            $table->add_item($row->volunteer);
+            $table->generate_line();
+        }
+        $table->generate_table();
+        echo count($rows) . ' Members joined Ramblers this month<br>';
+        $back = 'administrator/index.php?option=com_ra_members&task=reports.analyseJoinedRamblers&scope=' . $this->scope;
+        echo $this->toolsHelper->backButton($back);
     }
 
     public function recentJoiners() {
@@ -976,6 +1059,10 @@ class ReportsController extends AdminController {
         echo $this->toolsHelper->backButton($this->back);
     }
 
+    private function safeReportReturnUrl(string $url): string {
+        return (str_starts_with($url, 'index.php?option=com_ra_members&view=reports') || str_starts_with($url, 'index.php?option=com_ra_members&view=members')) ? $url : 'index.php?option=com_ra_members&view=reports';
+    }
+
     public function sharedAddress() {
         $this->sharedMemberDetails('address');
     }
@@ -1017,7 +1104,7 @@ class ReportsController extends AdminController {
             $where = 'WHERE u.email IS NOT NULL ';
             $where .= 'AND TRIM(u.email) <> "" ';
             $order = 'u.email, p.home_group, p.preferred_name';
-            $headers .= 'Member No,Name,Email,Type,Term,Lapse date,Days ago';
+            $headers .= 'Member No,Name,Email,Type,Term,Lapse date,Days ago,ID';
         }
         ToolBarHelper::title($title);
         $table = new ToolsTable();
@@ -1026,7 +1113,7 @@ class ReportsController extends AdminController {
 
         $sql = 'SELECT p.teamRelationshipFrom, p.home_group, p.membershipNo, p.preferred_name, ';
         $sql .= 'u.email, p.address1, p.postcode,p.memberType, p.memberTerm, p.membershipEndDate, ';
-        $sql .= 'DATEDIFF(CURRENT_DATE, p.teamRelationshipFrom) AS days_ago ';
+        $sql .= 'DATEDIFF(CURRENT_DATE, p.teamRelationshipFrom) AS days_ago, p.id ';
         $sql .= 'FROM #__ra_profiles AS p ';
         $sql .= 'LEFT JOIN #__users AS u ON u.id = p.id ';
         $sql .= $where;
@@ -1077,6 +1164,50 @@ class ReportsController extends AdminController {
         $this->setRedirect('index.php?option=com_ra_tools&view=dashboard');
     }
 
+    public function showDetail() {
+        $field = $this->getHistogramField();
+        $value = $this->app->input->getString('value', '');
+        $this->scope = $this->app->input->getWord('scope', '');
+        echo '<h4>Scope ' . $this->subheading . '</h4>';
+        echo 'Selecting members where ' . $field . ' = ' . $this->db->quote($value);
+        $sql = 'SELECT p.home_group, p.preferred_name, p.teamStatus, p.membershipStatus, p.membershipNo, ';
+        $sql .= 'p.teamStatus, p.volunteer, p.affiliateMemberPrimaryGroup, p.teamRelationshipFrom ';
+        $sql .= 'FROM #__ra_profiles AS p ';
+
+        if ($value == 'NULL') {
+            $sql .= 'WHERE ' . $this->db->quoteName('p.' . $field) . ' IS NULL ';
+        } else {
+            $sql .= 'WHERE ' . $this->db->quoteName('p.' . $field) . ' = ' . $this->db->quote($value) . ' ';
+        }
+        $sql .= $this->buildCriterion('AND', 'p.home_group');
+        $sql .= 'ORDER BY p.home_group, p.preferred_name, p.membershipNo'; //
+        //       echo "$sql<br>";
+        $table = new ToolsTable();
+        if ($this->scope == 'G') {
+            $heading = '';
+        } else {
+            $heading = 'Group,';
+        }
+        $heading .= 'Preferred_name, Membership No,Team Status,Volunteer,Affiliate Group, Joined Group';
+        $table->add_header($heading);
+//       echo $sql . '<br>';
+        $rows = $this->toolsHelper->getRows($sql);
+        foreach ($rows as $row) {
+            if ($this->scope !== 'G') {
+                $table->add_item($row->home_group);
+            }
+            $table->add_item($row->preferred_name);
+            $table->add_item($row->membershipNo);
+            $table->add_item($row->teamStatus);
+            $table->add_item($row->volunteer);
+            $table->add_item($row->affiliateMemberPrimaryGroup);
+            $table->add_item($row->teamRelationshipFrom ? HTMLHelper::_('date', $row->teamRelationshipFrom, 'd M Y') : '');
+            $table->generate_line();
+        }
+        $table->generate_table('Members');
+        echo "Close this tab to return to the previous page<br>";
+    }
+
     public function showMembersJoinedArea() {
         echo $this->breadcrumbs . $this->breadcrumbsExtra('Members joined Area, by month', 'analyseJoinedArea');
         echo '<h4>Scope ' . $this->subheading . '</h4>';
@@ -1107,42 +1238,6 @@ class ReportsController extends AdminController {
         echo count($rows) . ' Members joined Ramblers this month<br>';
         $back = 'administrator/index.php?option=com_ra_members&task=reports.analyseJoinedArea&scope=' . $this->scope;
         echo $this->toolsHelper->backButton($back);
-    }
-
-    public function ramblersJoinedDate() {
-        echo $this->breadcrumbs . $this->breadcrumbsExtra('Members joined Group, by month', 'analyseJoinedGroup');
-        echo '<h4>Scope ' . $this->subheading . '</h4>';
-        $year = $this->app->input->getInt('year', '2025');
-        $month = $this->app->input->getInt('month', '5');
-        ToolBarHelper::title('Members joined Group for ' . $month . '/' . $year);
-        $sql = 'SELECT home_group, membershipNo, preferred_name, teamRelationshipFrom, membershipEndDate, ';
-        $sql .= 'memberType, memberTerm, volunteer ';
-        $sql .= 'FROM #__ra_profiles ';
-        $sql .= 'WHERE YEAR(teamRelationshipFrom)="' . $year . '" AND MONTH(teamRelationshipFrom)="' . $month . '" ';
-        $sql .= $this->buildCriterion('AND', 'home_group');
-        $sql .= 'ORDER BY home_group, preferred_name';
-        $rows = $this->toolsHelper->getRows($sql);
-        $table = new ToolsTable;
-        $table->add_header('Group,Membership Number,Preferred name,Join Date,Membership Expiry Date,Type,Term,Volunteer');
-        foreach ($rows as $row) {
-            $table->add_item($row->home_group);
-            $table->add_item($row->membershipNo);
-            $table->add_item($row->preferred_name);
-            $table->add_item(HTMLHelper::_('date', $row->teamRelationshipFrom, 'd M Y'));
-            $table->add_item(HTMLHelper::_('date', $row->membershipEndDate, 'd M y'));
-            $table->add_item($row->memberType);
-            $table->add_item($row->memberTerm);
-            $table->add_item($row->volunteer);
-            $table->generate_line();
-        }
-        $table->generate_table();
-        echo count($rows) . ' Members joined Ramblers this month<br>';
-        $back = 'administrator/index.php?option=com_ra_members&task=reports.analyseJoinedRamblers&scope=' . $this->scope;
-        echo $this->toolsHelper->backButton($back);
-    }
-
-    private function safeReportReturnUrl(string $url): string {
-        return (str_starts_with($url, 'index.php?option=com_ra_members&view=reports') || str_starts_with($url, 'index.php?option=com_ra_members&view=members')) ? $url : 'index.php?option=com_ra_members&view=reports';
     }
 
     public function showMembersLapsing() {

@@ -19,6 +19,7 @@
  * 18/10/25 CB allow text/comma-separated-values
  * 24/08/26 CB copied to com_ra_members
  * 24/08/26 CB process Insight CSV directly without retaining the upload
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Model;
@@ -270,23 +271,23 @@ class DataloadModel extends AdminModel {
 
     private function createImportReport(array $data, $user): int {
         try {
-            $db = Factory::getDbo();
+            $db = $this->getDatabase();
             $query = $db->getQuery(true)
                     ->insert($db->quoteName('#__ra_import_reports'))
                     ->columns($db->quoteName([
-                        'date_phase1', 'method_id', 'list_id', 'user_id', 'input_file',
-                        'ip_address', 'created_by', 'state'
+                                'date_phase1', 'method_id', 'list_id', 'user_id', 'input_file',
+                                'ip_address', 'created_by', 'state'
                     ]))
                     ->values(implode(',', [
-                        $db->quote(Factory::getDate()->toSql()),
-                        '3',
-                        '0',
-                        (int) ($user->id ?? 0),
-                        $db->quote((string) (($data['file'] ?? $data['name'] ?? '') ?: 'Insight CSV')),
-                        $db->quote((string) ($_SERVER['REMOTE_ADDR'] ?? '')),
-                        (int) ($user->id ?? 0),
-                        '1',
-                    ]));
+                $db->quote(Factory::getDate()->toSql()),
+                '3',
+                '0',
+                (int) ($user->id ?? 0),
+                $db->quote((string) (($data['file'] ?? $data['name'] ?? '') ?: 'Insight CSV')),
+                $db->quote((string) ($_SERVER['REMOTE_ADDR'] ?? '')),
+                (int) ($user->id ?? 0),
+                '1',
+            ]));
             $updated = $db->setQuery($query)->execute();
             if ($updated === false) {
                 throw new \RuntimeException($db->getErrorMsg() ?: 'The report update was rejected by the database.');
@@ -317,7 +318,7 @@ class DataloadModel extends AdminModel {
         }
 
         try {
-            $db = Factory::getDbo();
+            $db = $this->getDatabase();
             $summary = [];
             if (is_object($loader)) {
                 $summary[] = 'New profiles: ' . (int) $loader->count_new_profiles;
@@ -329,22 +330,18 @@ class DataloadModel extends AdminModel {
                 $summary[] = 'Potentially lapsed profiles: ' . (int) $loader->count_lapsed;
             }
             $reportText = implode('<br>', array_merge($summary, $messages));
-            $newUsersText = is_object($loader) && $loader->new_users !== []
-                    ? implode('<br>', $loader->new_users)
-                    : '';
-            $newSubsText = is_object($loader) && $loader->new_subs !== []
-                    ? implode('<br>', $loader->new_subs)
-                    : '';
+            $newUsersText = is_object($loader) && $loader->new_users !== [] ? implode('<br>', $loader->new_users) : '';
+            $newSubsText = is_object($loader) && $loader->new_subs !== [] ? implode('<br>', $loader->new_subs) : '';
             $lapsedText = '';
             if (is_object($loader) && $loader->lapsed_members !== []) {
                 $lapsedText = implode('<br>', array_map(
-                        static function (array $member): string {
-                            return 'Profile ' . (int) $member['member_id']
+                                static function (array $member): string {
+                                    return 'Profile ' . (int) $member['member_id']
                                     . ', membership ' . htmlspecialchars($member['membershipNo'], ENT_QUOTES, 'UTF-8')
                                     . ', ' . htmlspecialchars($member['preferred_name'], ENT_QUOTES, 'UTF-8')
                                     . ', ' . htmlspecialchars($member['email'], ENT_QUOTES, 'UTF-8');
-                        },
-                        $loader->lapsed_members
+                                },
+                                $loader->lapsed_members
                 ));
             }
             $query = $db->getQuery(true)

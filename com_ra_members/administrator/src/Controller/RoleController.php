@@ -2,6 +2,7 @@
 
 /**
  * 22/06/26 CB delete function
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -12,6 +13,7 @@ use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Versioning\VersionableControllerTrait;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Helper\ContentHelper;
+use \Joomla\Database\DatabaseInterface;
 use Ramblers\Component\Ra_mailman\Site\Helpers\Mailhelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHtml;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
@@ -34,7 +36,7 @@ class RoleController extends FormController {
     public function __construct(array $config = array(), \Joomla\CMS\MVC\Factory\MVCFactoryInterface $factory = null) {
 //        die('Mail_lstController');
         parent::__construct($config, $factory);
-        $this->db = Factory::getDbo();
+        $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->toolsHelper = new ToolsHelper;
         $this->app = Factory::getApplication();
 //       $this->mailHelper = new Mailhelper;

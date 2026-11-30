@@ -5,6 +5,7 @@
  * 05/07/26 CB copied from com_ra_tools
  * 24/08/26 CB correct check for com_ra_events
  * 28/09/26 CB lastVisitDate
+ * 29/11/26 CB removed component access columns (replaced by view access_permissions)
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -35,13 +36,6 @@ $wa = $this->document->getWebAssetManager();
 
 $listOrder = $this->state->get('list.ordering');
 $listDirn = $this->state->get('list.direction');
-if (ComponentHelper::isEnabled('com_ra_mailman', true)) {
-    $mailman = true;
-}
-if (ComponentHelper::isEnabled('com_ra_events', true)) {
-    $events = true;
-}
-
 $sql_lookup = 'SELECT id FROM #__user_usergroup_map AS map ';
 $sql_lookup .= 'INNER JOIN #__usergroups as g on g.id = map.group_id ';
 $sql_lookup .= 'WHERE map.group_id=8 AND  map.user_id=';
@@ -82,16 +76,6 @@ $sql_lookup .= 'WHERE map.group_id=8 AND  map.user_id=';
                             <?php
                             echo '<th>Roles</th>';
                             echo '<th>U groups</th>';
-                            if ($isSuper) {
-                                echo '<th>Tools</th>';
-                                echo '<th>Members</th>';
-                                if ($events) {
-                                    echo '<th>Events</th>';
-                                }
-                                if ($mailman) {
-                                    echo '<th>MailMan</th>';
-                                }
-                            }
                             ?>
                             <th scope="col" class="w-3 d-none d-lg-table-cell" >
                                 <?php echo HTMLHelper::_('searchtools.sort', 'JGRID_HEADING_ID', 'a.id', $listDirn, $listOrder); ?>
@@ -130,16 +114,10 @@ $sql_lookup .= 'WHERE map.group_id=8 AND  map.user_id=';
                                 echo '<td>' . $item->preferred_name . '</td>';
                                 echo '<td>' . $this->countRoles($item->id) . '</td>';
                                 echo '<td>' . $this->countUsergroups($item->id) . '</td>';
-                                if ($isSuper) {
-                                    echo '<td>' . $this->checkGroup($item->id, 1) . '</td>';
-                                    echo '<td>' . $this->checkGroup($item->id, 4) . '</td>';
-                                    if ($events) {
-                                        echo '<td>' . $this->checkGroup($item->id, 2) . '</td>';
-                                    }
-                                    if ($mailman) {
-                                        echo '<td>' . $this->checkGroup($item->id, 3) . '</td>';
-                                    }
+                                if ($isSuper && isset($target_edit)) {
                                     $link = $toolsHelper->buildLink($target_edit . $item->id, $item->id);
+                                } else {
+                                    $link = $item->id;
                                 }
                                 echo '<td class="d-none d-lg-table-cell">' . $link . '</td>';
 //                                } else {

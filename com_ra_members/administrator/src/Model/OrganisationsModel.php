@@ -1,8 +1,7 @@
 <?php
 
 /**
- * @version    1.0.0
- * @package    com_ra_members
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Model;
@@ -13,12 +12,11 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Model\ListModel;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
-class OrganisationsModel extends ListModel
-{
+class OrganisationsModel extends ListModel {
+
     protected $search_fields;
 
-    public function __construct($config = [])
-    {
+    public function __construct($config = []) {
         if (empty($config['filter_fields'])) {
             $config['filter_fields'] = [
                 'a.code',
@@ -49,17 +47,16 @@ class OrganisationsModel extends ListModel
         parent::__construct($config);
     }
 
-    protected function getListQuery()
-    {
-        $db = $this->getDbo();
+    protected function getListQuery() {
+        $db = $this->getDatabase();
         $query = $db->getQuery(true);
 
         $query->select('a.*')
-            ->select('n.name as nation')
-            ->select('c.name as cluster_name')
-            ->from($db->quoteName('#__ra_organisations', 'a'))
-            ->leftJoin('#__ra_nations AS n ON n.id = a.nation_id')
-            ->leftJoin('#__ra_clusters AS c ON c.code = a.cluster');
+                ->select('n.name as nation')
+                ->select('c.name as cluster_name')
+                ->from($db->quoteName('#__ra_organisations', 'a'))
+                ->leftJoin('#__ra_nations AS n ON n.id = a.nation_id')
+                ->leftJoin('#__ra_clusters AS c ON c.code = a.cluster');
 
         $search = $this->getState('filter.search');
         $recordType = $this->getState('filter.record_type');
@@ -102,8 +99,7 @@ class OrganisationsModel extends ListModel
         return $query;
     }
 
-    protected function populateState($ordering = 'a.name', $direction = 'asc')
-    {
+    protected function populateState($ordering = 'a.name', $direction = 'asc') {
         parent::populateState($ordering, $direction);
 
         $recordType = $this->getUserStateFromRequest($this->context . '.filter.record_type', 'filter_record_type');
@@ -116,8 +112,7 @@ class OrganisationsModel extends ListModel
         $this->setState('filter.mailman_active', $mailmanActive);
     }
 
-    protected function getStoreId($id = '')
-    {
+    protected function getStoreId($id = '') {
         $id .= ':' . $this->getState('filter.search');
         $id .= ':' . $this->getState('filter.record_type');
         $id .= ':' . $this->getState('filter.cluster');
@@ -125,4 +120,5 @@ class OrganisationsModel extends ListModel
 
         return parent::getStoreId($id);
     }
+
 }

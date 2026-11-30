@@ -4,6 +4,7 @@
  * 21/04/25 CB remove Ra_toolsHelper
  * 05/07/26 CB copied from com_ra_tools
  * 28/09/26 CB added lastVisitDate
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Model;
@@ -112,7 +113,7 @@ class UsersModel extends ListModel {
      */
     protected function getListQuery() {
         // Create a new query object.
-        $db = $this->getDbo();
+        $db = $this->getDatabase();
         $query = $db->getQuery(true);
 
         // Select the required fields from the table.

@@ -4,6 +4,7 @@
  * 09/06/26 CB created
  * 15/06/26 CB add new fields in ra_profiles, check ra_logfile / sub_system
  * 15/06/26 CB add new field welcome_sent_date to ra_profiles
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -20,6 +21,7 @@ use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\MVC\Factory\MVCFactoryInterface;
+use \Joomla\Database\DatabaseInterface;
 use Joomla\Input\Input;
 use Ramblers\Component\Ra_members\Site\Helper\LoadHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\SchemaHelper;
@@ -43,7 +45,7 @@ class SystemController extends FormController {
         $this->toolsHelper = new ToolsHelper;
         $this->app = Factory::getApplication();
         $this->back = 'administrator/index.php?option=com_ra_tools&view=dashboard';
-        $this->db = Factory::getDbo();
+        $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
     }
@@ -180,22 +182,41 @@ class SystemController extends FormController {
         echo $this->toolsHelper->backButton($target);
     }
 
-    private function createList($code) {
+    private function createList1($code, $name) {
         $sql = 'SELECT id FROM #__ra_mail_lists ';
         $sql .= 'WHERE group_code=' . $this->db->quote($code) . ' ';
         $sql .= 'AND name=' . $this->db->quote('Members Newsletter') . ' ';
         $id = $this->toolsHelper->getValue($sql);
         if (!$id) {
-            $sql = 'INSERT INTO `#__ra_mail_lists` (`state`, `name`, `group_code`, `group_primary`, `owner_id`, `record_type`, `home_group_only`, `chat_list`, `footer`, `emails_outstanding`, `ordering`, `checked_out_time`, `created`, `created_by`, `modified`, `modified_by`) ';
-            $sql .= 'VALUES ("1", "Walk  Leaders", ';
-            $sql .= $this->db->quote($code) . ',NULL';
-            $sql .= ' "C", "1", "1", "0", ';
+            $sql = 'INSERT INTO `#__ra_mail_lists` (`state`, `name`, `group_code`, `group_primary`, ';
+            $sql .= '`owner_id`, `record_type`, `home_group_only`,';
+            $sql .= ' `footer`, ';
+            $sql .= ' `created`, `created_by`, `modified`, `modified_by`) ';
+            $sql .= 'VALUES ("1", "Members Newsletter", ' . $this->db->quote($code) . ',NULL,';
+            $sql .= ' "1", "1", "1", ';
+            $sql .= $this->db->quote('Sent to you as a member of the Ramblers ' . $name);
+//          $sql .= $this->db->quote('Sent to you as a walk leader for ' . $name);
+            $sql .= ', current_timestamp(), "1", NULL, "0");';
+//           echo $sql . '<br>';
+            $this->toolsHelper->executeCommand($sql);
+        }
+    }
+
+    private function createList2($code, $name) {
+        $sql = 'SELECT id FROM #__ra_mail_lists ';
+        $sql .= 'WHERE group_code=' . $this->db->quote($code) . ' ';
+        $sql .= 'AND name=' . $this->db->quote('Walk  Leaders') . ' ';
+        $id = $this->toolsHelper->getValue($sql);
+        if (!$id) {
+            $sql = 'INSERT INTO `#__ra_mail_lists` (`state`, `name`, `group_code`, `group_primary`, ';
+            $sql .= '`owner_id`, `record_type`, `home_group_only`,';
+            $sql .= ' `footer`, ';
+            $sql .= ' `created`, `created_by`, `modified`, `modified_by`) ';
+            $sql .= 'VALUES ("1", "Walk  Leaders", ' . $this->db->quote($code) . ',NULL,';
+            $sql .= ' "1", "1", "0", ';
             $sql .= $this->db->quote('Sent to you as a walk leader for ' . $name);
-// $sql .= 'VALUES ("1", "Members Newsletter", ';
-// $sql .= $this->db->quote($code) . ', ' . $this->db->quote($code) . ',';
-// $sql .= ' "O", "1", "1", "0", ';
-//  $sql .= $this->db->quote('Sent to you as a member of the Ramblers ' . $name);
-            $sql .= ', "0", NULL, NULL, current_timestamp(), "1", NULL, "0");';
+            $sql .= ', current_timestamp(), "1", NULL, "0");';
+//           echo $sql . '<br>';
             $this->toolsHelper->executeCommand($sql);
         }
     }
@@ -205,15 +226,14 @@ class SystemController extends FormController {
         $sql .= 'ORDER BY code';
         $rows = $this->toolsHelper->getRows($sql);
         foreach ($rows as $row) {
-            $this->createList($row->code);
+            $this->createList1($row->code, $row->name);
+            $this->createList2($row->code, $row->name);
         }
         $target = 'administrator/index.php?option=com_ra_tools&view=dashboard';
         echo $this->toolsHelper->backButton($target);
     }
 
     function logMessage($record_type, $ref, $message) {
-        $db = Factory::getDbo();
-
 // Create a new query object.
         $query = $this->db->getQuery(true);
 // Prepare the insert query.

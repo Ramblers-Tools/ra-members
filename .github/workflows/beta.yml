@@ -1,0 +1,65 @@
+name: Beta pre-release
+
+on:
+  push:
+    branches:
+      - beta
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version from package manifest
+        id: version
+        run: |
+          VERSION=$(grep -oP '(?<=<version>)[^<]+' pkg_ra_members/pkg_ra_members.xml | head -1)
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building beta for v$VERSION"
+
+      - name: Build extension zips
+        run: |
+          mkdir -p dist/packages
+
+          # com_ra_members - everything inside com_ra_members/ (no locally built zips)
+          cd com_ra_members
+          zip -r ../dist/packages/com_ra_members.zip . --exclude '*.zip'
+          cd ..
+
+          # plg_ra_members - console plugin
+          cd plg_ra_members
+          zip -r ../dist/packages/plg_ra_members.zip . --exclude '*.zip'
+          cd ..
+
+      - name: Build package zip
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          mkdir -p dist/pkg/packages
+
+          # Package manifest and its install script
+          cp pkg_ra_members/pkg_ra_members.xml dist/pkg/pkg_ra_members.xml
+          cp pkg_ra_members/script.php         dist/pkg/script.php
+
+          # Extension zips go in packages/, as named in the manifest
+          cp dist/packages/com_ra_members.zip dist/pkg/packages/
+          cp dist/packages/plg_ra_members.zip dist/pkg/packages/
+
+          cd dist/pkg
+          zip -r ../pkg_ra_members-${VERSION}-beta.zip .
+          cd ../..
+
+      - name: Publish pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.VERSION }}-beta
+          name: v${{ steps.version.outputs.VERSION }} (beta)
+          prerelease: true
+          body: |
+            Beta build from the `beta` branch. For testing only — Joomla auto-update will not offer this build to production sites.
+          files: dist/pkg_ra_members-${{ steps.version.outputs.VERSION }}-beta.zip

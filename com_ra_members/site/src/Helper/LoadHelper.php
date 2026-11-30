@@ -14,6 +14,8 @@
  * 05/06/26 CB include expired members
  * 21/06/26 CB add lookupMember
  * 24/09/26 CB add SharedUserNameResolver
+ * 30/11/26 CB replace getDbo - Joomla 6 compatibility
+ * 30/11/26 CB only one import at a time (MySQL named lock)
  */
 
 namespace Ramblers\Component\Ra_members\Site\Helper;
@@ -22,6 +24,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
+use \Joomla\Database\DatabaseInterface;
 use Ramblers\Component\Ra_mailman\Site\Helpers\Mailhelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\JsonHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
@@ -71,7 +74,7 @@ class LoadHelper {
 
     public function __construct() {
         $this->app = Factory::getApplication();
-        $this->db = Factory::getDbo();
+        $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->jsonHelper = new JsonHelper;
         $this->mailHelper = new MailHelper;
         $this->supporterMapper = new SupporterMapper();
@@ -841,13 +844,13 @@ class LoadHelper {
         $data = array_intersect_key($member, $columns);
 
         foreach ([
-            'membershipJoinDate',
-            'membershipExpiry',
-            'areaJoinedDate',
-            'teamRelationshipFrom',
-            'emailConsentLastUpdated',
-            'postConsentLastUpdated',
-            'phoneConsentLastUpdated',
+    'membershipJoinDate',
+    'membershipExpiry',
+    'areaJoinedDate',
+    'teamRelationshipFrom',
+    'emailConsentLastUpdated',
+    'postConsentLastUpdated',
+    'phoneConsentLastUpdated',
         ] as $dateField) {
             if (array_key_exists($dateField, $data) && $data[$dateField] !== null && $data[$dateField] !== '') {
                 $data[$dateField] = $this->normaliseInsightDate($data[$dateField], $dateField);
@@ -890,15 +893,15 @@ class LoadHelper {
         $value = trim((string) $value);
 
         foreach ([
-            '!Y-m-d',
-            '!d/m/Y',
-            '!j/n/Y',
-            '!d-m-Y',
-            '!j-n-Y',
-            '!d/m/Y H:i:s',
-            '!j/n/Y H:i:s',
-            '!d/m/Y H.i.s',
-            '!j/n/Y H.i.s',
+    '!Y-m-d',
+    '!d/m/Y',
+    '!j/n/Y',
+    '!d-m-Y',
+    '!j-n-Y',
+    '!d/m/Y H:i:s',
+    '!j/n/Y H:i:s',
+    '!d/m/Y H.i.s',
+    '!j/n/Y H.i.s',
         ] as $format) {
             $date = \DateTimeImmutable::createFromFormat($format, $value);
             $errors = \DateTimeImmutable::getLastErrors();
@@ -1066,7 +1069,55 @@ class LoadHelper {
     /**
      * Preview or persist rows already mapped from an Insight CSV file.
      */
+    /**
+     * Only one member import may run at a time on a site: two runs processing the same
+     * records both try to create the same Joomla users and fail with duplicate usernames.
+     * The lock is held by the database connection, so it is released automatically
+     * if PHP fails part way through.
+     */
+    private function importLockName(): string {
+        // Named locks are shared by every database on the MySQL server
+        $config = Factory::getConfig();
+        return 'ra_members_import_' . substr(md5($config->get('db') . '.' . $this->db->getPrefix()), 0, 16);
+    }
+
+    private function acquireImportLock(): bool {
+        $sql = 'SELECT GET_LOCK(' . $this->db->quote($this->importLockName()) . ', 0)';
+        if ((int) $this->db->setQuery($sql)->loadResult() === 1) {
+            return true;
+        }
+        $message = 'Another member import is already running on this site. Please wait for it to finish, then try again.';
+        $this->messages[] = $message;
+        $this->logMessage($message, '3');
+        return false;
+    }
+
+    private function releaseImportLock(): void {
+        try {
+            $this->db->setQuery('SELECT RELEASE_LOCK(' . $this->db->quote($this->importLockName()) . ')')->loadResult();
+        } catch (\Throwable $exception) {
+            // Released anyway when the connection closes
+        }
+    }
+
     public function processInsightMembers(array $members, string $mode, bool $preview = false): bool {
+        // A preview writes nothing, so it does not need the lock
+        if ($preview) {
+            return $this->runInsightMembers($members, $mode, true);
+        }
+        $this->messages = array();
+        if (!$this->acquireImportLock()) {
+            $this->count_errors = 1;
+            return false;
+        }
+        try {
+            return $this->runInsightMembers($members, $mode, false);
+        } finally {
+            $this->releaseImportLock();
+        }
+    }
+
+    private function runInsightMembers(array $members, string $mode, bool $preview): bool {
         if (!in_array($mode, [MemberFeedMode::JSON_ENRICHMENT, MemberFeedMode::INSIGHT_PRIMARY], true)) {
             $this->messages[] = 'Unknown Insight import mode.';
             return false;
@@ -1293,6 +1344,18 @@ class LoadHelper {
     }
 
     public function loadMembers(int $apiSiteId) {
+        $this->messages = array();
+        if (!$this->acquireImportLock()) {
+            return false;
+        }
+        try {
+            return $this->runLoadMembers($apiSiteId);
+        } finally {
+            $this->releaseImportLock();
+        }
+    }
+
+    private function runLoadMembers(int $apiSiteId) {
         $jsonSetting = ComponentHelper::getParams('com_ra_members')->get('enable_json_feed', 1);
 
         if (!MemberFeedMode::isJsonEnabled($jsonSetting)) {
