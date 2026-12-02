@@ -1,11 +1,7 @@
 <?php
 
 /**
- * @version    1.1.7
- * @package    com_ra_members
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2026 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 02/12/26 CB lookup ACL from com_ra_members
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\View\Role;
@@ -73,7 +69,7 @@ class HtmlView extends BaseHtmlView {
             $checkedOut = false;
         }
 
-        $canDo = ToolsHelper::getActions('com_ra_delivery');
+        $canDo = ToolsHelper::getActions('com_ra_members');
 
         
 
