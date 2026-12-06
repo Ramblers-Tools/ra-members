@@ -11,6 +11,7 @@
  * 27/07/26 CB recentSubscriptions, reinstate resetUsers
  * 05/09/26 CB addressLabels
  * 30/11/26 CB replace getDbo - Joomla 6 compatibility
+ * 02/12/26 CB correct quoting
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -50,6 +51,7 @@ class ReportsController extends AdminController {
     protected $toolsHelper;
 
     public function __construct() {
+    
         parent::__construct();
         $this->db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->toolsHelper = new ToolsHelper;
@@ -222,13 +224,13 @@ class ReportsController extends AdminController {
         $sql = $operator . ' (' . $field_name;
         if ($this->scope == 'A') {
             $area_code = substr($code, 0, 2);
-            $sql .= ' LIKE "' . $area_code . '%") ';
+            $sql .= ' LIKE ' . $this->db->quote($area_code . '%') . ') ';
         } else {
-            $sql .= '="' . $code . '") ';
+            $sql .= '=' . $this->db->quote($code) . ') ';
         }
         $sql_lookup = 'SELECT id, name ';
         $sql_lookup .= 'FROM #__ra_organisations ';
-        $sql_lookup .= 'WHERE code="' . $code . '"';
+        $sql_lookup .= 'WHERE code=' . $this->db->quote($code);
         $item = $this->toolsHelper->getItem($sql_lookup);
         if ($item === false) {
             $this->subheading = $code . ' Query failed: ' . htmlspecialchars((string) $this->toolsHelper->error);
@@ -413,7 +415,7 @@ class ReportsController extends AdminController {
                 $sql_user = 'SELECT p.id, u.name, u.email ';
                 $sql_user .= 'FROM #__ra_profiles AS p ';
                 $sql_user .= 'LEFT JOIN #__users AS u ON u.id = p.id ';
-                $sql_user .= 'WHERE p.preferred_name="' . $row->preferred_name . '"';
+                $sql_user .= 'WHERE p.preferred_name=' . $this->db->quote($row->preferred_name) . ' ';
 //               echo "$sql_user<br>";
                 $users = $this->toolsHelper->getRows($sql_user);
                 foreach ($users as $user) {
@@ -667,7 +669,7 @@ class ReportsController extends AdminController {
 
         $sql = 'SELECT ' . implode(', ', $select) . ' ';
         $sql .= 'FROM #__ra_profiles AS p ';
-        $sql .= 'LEFT JOIN #__ra_roles AS r ON r.member_id = p.member_id ';
+        $sql .= 'LEFT JOIN #__ra_member_roles AS r ON r.member_id = p.member_id ';
         $sql .= 'LEFT JOIN #__users AS u ON u.id = p.id ';
         $sql .= 'WHERE p.membershipEndDate IS NOT NULL ';
         $sql .= 'AND p.membershipEndDate <= CURDATE() ';

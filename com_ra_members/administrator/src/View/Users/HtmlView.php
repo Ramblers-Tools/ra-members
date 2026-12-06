@@ -134,7 +134,7 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
     }
 
     public function countRoles($user_id) {
-        $sql = 'SELECT COUNT(r.id) FROM #__ra_roles as r ';
+        $sql = 'SELECT COUNT(r.id) FROM #__ra_member_roles as r ';
         $sql .= 'INNER JOIN  #__ra_profiles as p ON p.member_id = r.member_id ';
         $sql .= 'INNER JOIN  #__users as u ON u.id = p.id ';
         $sql .= 'WHERE u.id=' . $user_id;

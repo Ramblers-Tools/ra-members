@@ -1,11 +1,7 @@
 <?php
 
 /**
- * @version    1.1.7
- * @package    com_ra_members
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2026 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 04/12/26 CB created for a single role type in #__ra_roles
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\View\Role;
@@ -16,14 +12,10 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\CMS\Factory;
-use \Joomla\CMS\Language\Text;
-use Ramblers\Component\Ra_tools\Site\Helpers\TableHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
- * View class for a single Role.
- *
- * @since  1.0.0
+ * View class for a single role type.
  */
 class HtmlView extends BaseHtmlView {
 
@@ -58,37 +50,24 @@ class HtmlView extends BaseHtmlView {
      * Add the page title and toolbar.
      *
      * @return void
-     *
-     * @throws Exception
      */
     protected function addToolbar() {
         Factory::getApplication()->input->set('hidemainmenu', true);
 
-        $user = Factory::getApplication()->getIdentity();
-        $isNew = ($this->item->id == 0);
+        $canDo = ToolsHelper::getActions('com_ra_members');
+        $isNew = empty($this->item->id);
 
-        if (isset($this->item->checked_out)) {
-            $checkedOut = !($this->item->checked_out == 0 || $this->item->checked_out == $user->get('id'));
-        } else {
-            $checkedOut = false;
+        if ($canDo->get('core.edit') || ($isNew && $canDo->get('core.create'))) {
+            ToolbarHelper::apply('role.apply', 'Save');
+            ToolbarHelper::save('role.save', 'Save & Close');
         }
 
-        $canDo = ToolsHelper::getActions('com_ra_delivery');
-
-        
-
-        // If not checked out, can save the item.
-        if (!$checkedOut && ($canDo->get('core.edit') || ($canDo->get('core.create')))) {
-            //           ToolbarHelper::apply('role.apply', 'JTOOLBAR_APPLY');
-            ToolbarHelper::save('role.save', 'JTOOLBAR_SAVE');
-        }
-
-        if (empty($this->item->id)) {
-            ToolbarHelper::cancel('role.cancel', 'JTOOLBAR_CANCEL');
-            ToolbarHelper::title(Text::_('Add Role'), "generic");
+        if ($isNew) {
+            ToolbarHelper::title('Add Role', "generic");
+            ToolbarHelper::cancel('role.cancel', 'Cancel');
         } else {
-            ToolbarHelper::cancel('role.cancel', 'JTOOLBAR_CLOSE');
-            ToolbarHelper::title(Text::_('Update Role'), "generic");
+            ToolbarHelper::title('Update Role', "generic");
+            ToolbarHelper::cancel('role.cancel', 'Close');
         }
     }
 

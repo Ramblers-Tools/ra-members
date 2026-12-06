@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form addfieldprefix="Ramblers\Component\Ra_members\Administrator\Field">
+  <fieldset addruleprefix="Ramblers\Component\Ra_tools\Administrator\Rule">
+    <field name="id" type="hidden" default="0"/>
+   <field name="organisation_code"
+           maxlength="4"
+           filter="alnum"
+           type="text"
+           required="true"
+           validate="Areagroupcode"
+           label="Area/Group Code"
+           description="Group or Area code"/>
+    <field name="member_id"
+           filter="int"
+           type="text"
+           required="true"
+           label="Member ID"
+           description="Internal member identifier"/>
+    <field name="member_name"
+           type="text"
+           label="Member Name"
+           readonly="true"/>
+    <field name="role_id"
+           type="sql"
+           required="true"
+           label="Role"
+           description="Role the member holds"
+           query="SELECT id, role FROM #__ra_roles WHERE state = 1 ORDER BY role"
+           key_field="id"
+           value_field="role"
+           filter="int">
+      <option value="">- Select role -</option>
+    </field>
+    <field name="state"
+           type="list"
+           label="Status"
+           default="1"
+           filter="int">
+      <option value="1">Published</option>
+      <option value="0">Unpublished</option>
+    </field>
+    <field
+            name="created"
+            type="calendar"
+            label="Created"
+            description="Date created"
+            readonly="true"
+            timeformat="24" 
+            filter="user_utc" 
+            format="%H:%M.%S %d-%m-%Y"   
+            default=""
+            />
+       <field
+            name="created_by"
+            type="user"
+            label="Created by"
+            description="User that created the record"
+            readonly="true"
+            />
+       <field
+            name="modified"
+            type="calendar"
+            label="Updated"
+            readonly="true"
+            timeformat="24" 
+            filter="user_utc" 
+            format="%H:%M.%S %d-%m-%Y" 
+            />
+       <field
+            name="modified_by"
+            type="user"
+            label="Updated by"
+            description="User that last updated the record"
+            readonly="true"
+            default=""
+            />        
+  </fieldset>
+</form>

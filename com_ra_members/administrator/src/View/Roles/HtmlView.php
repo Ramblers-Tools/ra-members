@@ -1,7 +1,7 @@
 <?php
 
 /**
- * 29/11/26 CB prepare for Joomla 6 by removing references to SidebarHelper
+ * 04/12/26 CB created for the list of role types in #__ra_roles
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\View\Roles;
@@ -12,20 +12,18 @@ defined('_JEXEC') or die;
 use \Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use \Joomla\CMS\Toolbar\Toolbar;
 use \Joomla\CMS\Toolbar\ToolbarHelper;
-use \Joomla\CMS\Language\Text;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
- * View class for a list of Roles.
- *
- * @since  1.0.3
+ * View class for the list of role types.
  */
 class HtmlView extends BaseHtmlView {
 
     protected $items;
     protected $pagination;
     protected $state;
-    protected $toolsHelper;
+    public $filterForm;
+    public $activeFilters;
 
     /**
      * Display the view
@@ -41,7 +39,6 @@ class HtmlView extends BaseHtmlView {
         $this->items = $this->get('Items');
         $this->pagination = $this->get('Pagination');
         $this->filterForm = $this->get('FilterForm');
-        $this->toolsHelper = new ToolsHelper();
         $this->activeFilters = $this->get('ActiveFilters');
 
         // Check for errors.
@@ -58,18 +55,24 @@ class HtmlView extends BaseHtmlView {
      * Add the page title and toolbar.
      *
      * @return  void
-     *
-     * @since   1.0.3
      */
     protected function addToolbar() {
-        $state = $this->get('State');
-        $canDo = ToolsHelper::getActions('com_ra_delivery');
+        $canDo = ToolsHelper::getActions('com_ra_members');
 
-        ToolbarHelper::title(Text::_('Roles'), "generic");
+        ToolbarHelper::title('Roles', "generic");
+
+        if ($canDo->get('core.create')) {
+            ToolbarHelper::addNew('role.add', 'New');
+        }
+        if ($canDo->get('core.edit.state')) {
+            ToolbarHelper::publish('roles.publish', 'Publish', true);
+            ToolbarHelper::unpublish('roles.unpublish', 'Unpublish', true);
+        }
+        if ($canDo->get('core.delete')) {
+            ToolbarHelper::deleteList('Delete the selected roles?', 'roles.delete', 'Delete');
+        }
 
         $toolbar = Toolbar::getInstance('toolbar');
-        $toolbar->addNew('role.add');
-
         $toolbar->standardButton('nrecords')
                 ->icon('fa fa-info-circle')
                 ->text(number_format($this->pagination->total) . ' Records')
@@ -78,34 +81,6 @@ class HtmlView extends BaseHtmlView {
                 ->listCheck(false);
 
         ToolbarHelper::cancel('roles.cancel', 'Return to Dashboard');
-//        $help_url = 'https://docs.stokeandnewcastleramblers.org.uk/mail-manager.html?view=article&id=420:mm-02-2-mailing-lists&catid=34';
-//        ToolbarHelper::help('', false, $help_url);
-    }
-
-    /**
-     * Method to order fields
-     *
-     * @return void
-     */
-    protected function getSortFields() {
-        return array(
-            'a.`id`' => Text::_('JGRID_HEADING_ID'),
-            'p.`preferred_name`' => Text::_('COM_RA_MEMBERS_ROLES_PREFERRED_NAME'),
-            'a.`role`' => Text::_('COM_RA_MEMBERS_ROLES_ROLE'),
-            'p.`membershipNo`' => Text::_('COM_RA_MEMBERS_ROLES_MEMBERSHIP_NUMBER'),
-            'p.`home_group`' => Text::_('COM_RA_MEMBERS_ROLES_HOME_GROUP'),
-        );
-    }
-
-    /**
-     * Check if state is set
-     *
-     * @param   mixed  $state  State
-     *
-     * @return bool
-     */
-    public function getState($state) {
-        return isset($this->state->{$state}) ? $this->state->{$state} : false;
     }
 
 }

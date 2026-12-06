@@ -33,7 +33,7 @@ class RoleController extends FormController {
     protected $app;
     protected $db;
     protected $toolsHelper;
-    protected $view_list = 'roles';
+    protected $view_list = 'member_roles';
 
     public function __construct(array $config = array(), \Joomla\CMS\MVC\Factory\MVCFactoryInterface $factory = null) {
         parent::__construct($config, $factory);
@@ -55,7 +55,7 @@ class RoleController extends FormController {
         } elseif ($callback == 'organisation') {
             $target .= 'view=organisation&id=' . $member_id;
         } else {
-            $target .= 'view=roles';
+            $target .= 'view=member_roles';
         }
         $this->app->setUserState('com_ra_members.member.member_id', null);
         $this->app->setUserState('com_ra_members.member.callback', null);
@@ -67,7 +67,7 @@ class RoleController extends FormController {
         $callback = $this->app->input->getWord('callback', 'member');
         $this->app->enqueueMessage('Deleting Role ' . $id, 'Info"');
         try {
-            $table = $this->getTable('Role', 'Ramblers\\Component\\Ra_members\\Administrator\\Table\\');
+            $table = $this->getTable('Member_role', 'Ramblers\\Component\\Ra_members\\Administrator\\Table\\');
 
 // Load the record into memory and execute the delete
             if ($table->load($id)) {

@@ -6,6 +6,9 @@
  * @author     Charlie Bigley <charlie@bigley.me.uk>
  * @copyright  2026 Charlie Bigley
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 03/12/26 CB Add parametersto Role button
+ * 04/12/26 CB roles from #__ra_member_roles joined to #__ra_roles and #__ra_organisations
+ * 05/12/26 CB roles show both group codes, status (toggle), edit link and delete button
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\View\Member;
@@ -120,28 +123,53 @@ class HtmlView extends BaseHtmlView {
 
     public function showRoles() {
         echo '<h4>Roles</h4>';
-        $sql = 'SELECT DISTINCT a.role, o.name ';
-        $sql .= 'FROM `#__ra_roles` AS a ';
-        $sql .= 'LEFT JOIN #__ra_organisations AS o ON o.code=a.organisation_code ';
-        $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.member_id=a.member_id ';
-        $sql .= 'WHERE a.member_id = ' . $this->item->member_id;
-        $sql .= ' ORDER BY o.name, a.role';
+        $member_id = (int) $this->item->member_id;
+        // Edit and delete return to this view (see Member_roleController)
+        $target_edit = 'administrator/index.php?option=com_ra_members&task=member_role.edit&return_member=' . $member_id . '&id=';
+        $sql = 'SELECT mr.id, mr.organisation_code, mr.state, COALESCE(r.role, mr.role) AS role, ';
+        $sql .= 'COALESCE(mr.modified, mr.created) AS last_updated, o.name ';
+        $sql .= 'FROM `#__ra_member_roles` AS mr ';
+        $sql .= 'LEFT JOIN `#__ra_roles` AS r ON r.id = mr.role_id ';
+        $sql .= 'LEFT JOIN `#__ra_organisations` AS o ON o.code = mr.organisation_code ';
+        $sql .= 'WHERE mr.member_id = ' . $member_id;
+        $sql .= ' ORDER BY mr.organisation_code, role';
         $rows = $this->toolsHelper->getRows($sql);
         if (!empty($rows)) {
+            $home_group = trim((string) $this->item->home_group);
+            $canChange = Factory::getApplication()->getIdentity()->authorise('core.edit.state', 'com_ra_members');
             $table = new ToolsTable();
-            $table->add_header("Group,Role,Action");
-            $rows = $this->toolsHelper->getRows($sql);
+            $table->add_header('Group,Home group,Role,Status,Last updated,Action');
             foreach ($rows as $row) {
-
-                $table->add_item($row->name);
-                $table->add_item($row->role);
-                $table->add_item('');
+                // Highlight a role held in a group other than the member's home group
+                $code = trim((string) $row->organisation_code);
+                $code_text = htmlspecialchars($code . ' ' . (string) $row->name, ENT_QUOTES, 'UTF-8');
+                if ($home_group !== '' && strcasecmp($code, $home_group) !== 0) {
+                    $code_text = '<span class="text-danger">' . $code_text . '</span>';
+                }
+                $table->add_item($code_text);
+                $table->add_item(htmlspecialchars($home_group, ENT_QUOTES, 'UTF-8'));
+                $table->add_item($this->toolsHelper->buildLink($target_edit . (int) $row->id, htmlspecialchars((string) $row->role, ENT_QUOTES, 'UTF-8')));
+                if ($canChange) {
+                    // Button shows the current status; clicking it switches to the other one
+                    $published = ((int) $row->state === 1);
+                    $table->add_item($this->toolsHelper->buildTaskButton('com_ra_members', 'member_role.toggleState',
+                            $published ? 'Published' : 'Unpublished',
+                            ['id' => (int) $row->id, 'callback' => 'member', 'callback_id' => $member_id],
+                            $published ? 'darkgreen' : 'grey'));
+                } else {
+                    $table->add_item(((int) $row->state === 1) ? 'Published' : 'Unpublished');
+                }
+                $table->add_item(HTMLHelper::_('date', $row->last_updated, 'd M y'));
+                // This view has no form, so buildTaskButton generates its own form with a token
+                $table->add_item($this->toolsHelper->buildTaskButton('com_ra_members', 'member_role.deleteRole', 'Delete',
+                        ['id' => (int) $row->id, 'callback' => 'member', 'callback_id' => $member_id], 'red'));
                 $table->generate_line();
             }
             $table->generate_table('Role');
-            $target = 'administrator/index.php?option=com_ra_members&view=role&layout=edit&member_id=' . $this->item->member_id;
-            echo $this->toolsHelper->buildButton($target, 'New Role');
         }
+        $target = 'administrator/index.php?option=com_ra_members&view=member_role&layout=edit&member_id=' . $member_id;
+        $target .= '&organisation_code=' . urlencode((string) $this->item->home_group);
+        echo $this->toolsHelper->buildButton($target, 'New Role');
     }
 
     public function showSubscriptions() {

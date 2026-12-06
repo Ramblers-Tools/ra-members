@@ -20,7 +20,11 @@ $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
     action="<?php echo Route::_('index.php?option=com_ra_members&view=organisation&layout=edit&id=' . (int) $this->item->id); ?>"
     method="post" enctype="multipart/form-data" name="adminForm" id="adminForm" class="form-validate form-horizontal">
 
-    <?php echo HTMLHelper::_('uitab.startTabSet', 'myTab', ['active' => 'organisation']); ?>
+    <?php
+    // Member_roleController returns with tab=roles after editing or deleting a role
+    $activeTab = (Factory::getApplication()->getInput()->getCmd('tab', '') === 'roles') ? 'roles' : 'organisation';
+    echo HTMLHelper::_('uitab.startTabSet', 'myTab', ['active' => $activeTab]);
+    ?>
 
     <?php echo HTMLHelper::_('uitab.addTab', 'myTab', 'organisation', Text::_('Organisation', true)); ?>
     <div class="row-fluid">
@@ -103,32 +107,48 @@ $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
     <?php
     echo HTMLHelper::_('uitab.addTab', 'myTab', 'roles', Text::_('Roles', true));
 
-    $target = 'administrator/index.php?option=com_ra_members&view=role&layout=edit&code=' . $this->item->code;
-    echo $this->toolsHelper->buildButton($target, 'Add Role');
-    $target_delete = 'administrator/index.php?option=com_ra_members&task=organisation.deleteRole&code=' . $this->item->code . '&id=';
-    $sql = 'SELECT r.id, r.*, p.preferred_name ';
-    $sql .= 'FROM #__ra_roles AS r ';
-    $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.id=r.member_id ';
-    $sql .= 'WHERE r.organisation_code = ' . Factory::getContainer()->get('DatabaseDriver')->quote($this->item->code) . ' ';
-    $sql .= 'ORDER BY r.role ';
-    //   echo $sql . '<br>';
-    $rows = $this->toolsHelper->getRows($sql);
-    if ($rows) {
-        $table = new ToolsTable;
-        $table->add_header('Role,Member,Last updated,Action');
+    if ((int) $this->item->id > 0) {
+        // No Add Role button: it cannot be implemented unless a mechanism is provided to allow selection of member.
+        // Edit and delete return to this tab (see Member_roleController)
+        $return_org = '&return_org=' . (int) $this->item->id;
+        $target_edit = 'administrator/index.php?option=com_ra_members&task=member_role.edit' . $return_org . '&id=';
+        $db = Factory::getContainer()->get('DatabaseDriver');
+        $sql = 'SELECT r.id, r.state, COALESCE(rt.role, r.role) AS role, COALESCE(r.modified, r.created) AS last_updated, ';
+        $sql .= 'p.preferred_name, p.home_group ';
+        $sql .= 'FROM #__ra_member_roles AS r ';
+        $sql .= 'LEFT JOIN #__ra_roles AS rt ON rt.id = r.role_id ';
+        $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.member_id = r.member_id ';
+        $sql .= 'WHERE r.organisation_code = ' . $db->quote($this->item->code) . ' ';
+        $sql .= 'ORDER BY role, p.preferred_name';
         $rows = $this->toolsHelper->getRows($sql);
+        if ($rows) {
+            $table = new ToolsTable;
+            $table->add_header('Role,Member,Home group,Status,Last updated,Action');
 
-        foreach ($rows as $row) {
-            $table->add_item($row->role);
-            $table->add_item($row->preferred_name);
-            $table->add_item(HTMLHelper::_('date', $row->last_updated, 'd M y'));
-            $link = $this->toolsHelper->buildButton($target_delete . $row->id, 'Delete Role', false, 'red');
-            $table->add_item($link);
-            $table->generate_line();
+            foreach ($rows as $row) {
+                $table->add_item($this->toolsHelper->buildLink($target_edit . (int) $row->id, htmlspecialchars((string) $row->role, ENT_QUOTES, 'UTF-8')));
+                $table->add_item(htmlspecialchars((string) $row->preferred_name, ENT_QUOTES, 'UTF-8'));
+                // Highlight a member whose home group is not this organisation
+                $home_group = trim((string) $row->home_group);
+                $home_group_text = htmlspecialchars($home_group, ENT_QUOTES, 'UTF-8');
+                if ($home_group !== '' && strcasecmp($home_group, (string) $this->item->code) !== 0) {
+                    $home_group_text = '<span class="text-danger">' . $home_group_text . '</span>';
+                }
+                $table->add_item($home_group_text);
+                $table->add_item(((int) $row->state === 1) ? 'Published' : 'Unpublished');
+                $table->add_item(HTMLHelper::_('date', $row->last_updated, 'd M y'));
+                // This tab is inside the organisation's adminForm, so the button submits that form
+                $table->add_item($this->toolsHelper->buildTaskButton('com_ra_members', 'member_role.deleteRole', 'Delete',
+                        ['id' => (int) $row->id, 'callback' => 'organisation', 'callback_id' => (int) $this->item->id],
+                        'red', 'adminForm'));
+                $table->generate_line();
+            }
+            $table->generate_table();
+        } else {
+            echo 'No roles found<br>';
         }
-        $table->generate_table();
     } else {
-        echo 'No roles found<br>';
+        echo 'No roles until the organisation has been saved<br>';
     }
 
     echo HTMLHelper::_('uitab.endTab');

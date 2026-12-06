@@ -59,6 +59,11 @@ class Router extends RouterView
 			$ccMember->setKey('id');
 			$this->registerView($ccMember);
 
+			// Committee: list of roles for the default group, with an edit layout
+			$ccCommittee = new RouterViewConfiguration('committee');
+			$ccCommittee->addLayout('edit');
+			$this->registerView($ccCommittee);
+
 		parent::__construct($app, $menu);
 
 		$this->attachRule(new MenuRules($this));
