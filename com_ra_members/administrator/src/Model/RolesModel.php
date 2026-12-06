@@ -1,11 +1,8 @@
 <?php
 
 /**
- * @version    1.1.7
- * @package    com_ra_members
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2026 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 04/12/26 CB created for the list of role types in #__ra_roles
+ * 05/12/26 CB ordered by seq, drag-and-drop
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Model;
@@ -14,42 +11,27 @@ namespace Ramblers\Component\Ra_members\Administrator\Model;
 defined('_JEXEC') or die;
 
 use \Joomla\CMS\MVC\Model\ListModel;
-use \Joomla\Component\Fields\Administrator\Helper\FieldsHelper;
 use \Joomla\CMS\Factory;
-use \Joomla\CMS\Language\Text;
-use \Joomla\CMS\Helper\TagsHelper;
-use \Joomla\Database\ParameterType;
-use \Joomla\Utilities\ArrayHelper;
 use \Joomla\Database\DatabaseInterface;
-use Ramblers\Component\Ra_mailman\Site\Helpers\Mailhelper;
-use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
- * Methods supporting a list of Roles records.
- *
- * @since  1.0.3
+ * Methods supporting a list of role types.
  */
 class RolesModel extends ListModel {
-
-    protected $toolsHelper;
 
     /**
      * Constructor.
      *
      * @param   array  $config  An optional associative array of configuration settings.
-     *
-     * @see        JController
-     * @since      1.6
      */
     public function __construct($config = array()) {
         if (empty($config['filter_fields'])) {
             $config['filter_fields'] = array(
                 'id', 'a.id',
-                'preferred_name', 'p.preferred_name',
+                'seq', 'a.seq',
                 'role', 'a.role',
-                'membershipNo', 'p.membershipNo',
-                'home_group', 'p.home_group',
-                'membershipNo',
+                'state', 'a.state',
+                'member_count',
             );
         }
 
@@ -59,48 +41,23 @@ class RolesModel extends ListModel {
     /**
      * Method to auto-populate the model state.
      *
-     * Note. Calling getState in this method will result in recursion.
-     *
      * @param   string  $ordering   Elements order
      * @param   string  $direction  Order direction
      *
      * @return void
-     *
-     * @throws Exception
      */
-    protected function populateState($ordering = null, $direction = null) {
-        // List state information.
-        parent::populateState('id', 'DESC');
-
-        $context = $this->getUserStateFromRequest($this->context . '.filter.search', 'filter_search');
-        $this->setState('filter.search', $context);
-
-        // Split context into component and optional section
-        if (!empty($context)) {
-            $parts = FieldsHelper::extract($context);
-
-            if ($parts) {
-                $this->setState('filter.component', $parts[0]);
-                $this->setState('filter.section', $parts[1]);
-            }
-        }
+    protected function populateState($ordering = 'a.seq', $direction = 'ASC') {
+        parent::populateState($ordering, $direction);
     }
 
     /**
      * Method to get a store id based on model configuration state.
      *
-     * This is necessary because the model is used by the component and
-     * different modules that might need different sets of data or different
-     * ordering requirements.
-     *
      * @param   string  $id  A prefix for the store id.
      *
      * @return  string A store id.
-     *
-     * @since   1.0.3
      */
     protected function getStoreId($id = '') {
-        // Compile the store id.
         $id .= ':' . $this->getState('filter.search');
         $id .= ':' . $this->getState('filter.state');
 
@@ -110,68 +67,44 @@ class RolesModel extends ListModel {
     /**
      * Build an SQL query to load the list data.
      *
-     * @return  DatabaseQuery
-     *
-     * @since   1.0.3
+     * @return  \Joomla\Database\DatabaseQuery
      */
     protected function getListQuery() {
-        // See if we are running the full version
-        $toolsHelper = new ToolsHelper;
-        $mailHelper = new MailHelper;
-        $group = $mailHelper->getDefaultGroup();
-        // Create a new query object.
         $db = Factory::getContainer()->get(DatabaseInterface::class);
         $query = $db->getQuery(true);
 
-        // Select the required fields from the table.
-        $query->select(
-                $this->getState(
-                        'list.select', 'DISTINCT a.*'
-                )
-        );
-        $query->select('p.preferred_name, p.membershipNo, o.name');
-        $query->from('`#__ra_roles` AS a');
-        $query->join("LEFT", "#__ra_organisations AS o ON o.code=a.organisation_code");
-        $query->join("LEFT", "#__ra_profiles AS p ON p.member_id=a.member_id");
-        // For non full version, only show Roles for the current User's Group
-        if (($group !== 'N') AND ($toolsHelper->isSuperuser() === false)) {
-            $query->where('a.organisation_code=' . $this->_db->quote($group));
+        // Count of members holding each role
+        $count = $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__ra_member_roles', 'mr'))
+                ->where($db->quoteName('mr.role_id') . ' = ' . $db->quoteName('a.id'));
+
+        $query->select($this->getState('list.select', 'a.id, a.role, a.state, a.seq, a.created, a.modified'))
+                ->select('(' . $count . ') AS member_count')
+                ->from($db->quoteName('#__ra_roles', 'a'));
+
+        // Filter by published state
+        $state = (string) $this->getState('filter.state');
+        if (is_numeric($state)) {
+            $query->where($db->quoteName('a.state') . ' = ' . (int) $state);
         }
 
-        // Filter by search in title
+        // Filter by search in role
         $search = $this->getState('filter.search');
-
         if (!empty($search)) {
             if (stripos($search, 'id:') === 0) {
-                $query->where('a.id = ' . (int) substr($search, 3));
+                $query->where($db->quoteName('a.id') . ' = ' . (int) substr($search, 3));
             } else {
-                $search = $db->Quote('%' . $db->escape($search, true) . '%');
-                $query->where('(a.id LIKE ' . $search . ' OR p.preferred_name LIKE ' . $search . ' OR a.role LIKE ' . $search . ' OR p.membershipNo LIKE ' . $search . ' OR p.home_group LIKE ' . $search . ')');
+                $query->where($db->quoteName('a.role') . ' LIKE ' . $db->quote('%' . $db->escape($search, true) . '%'));
             }
         }
 
         // Add the list ordering clause.
-        $orderCol = $this->state->get('list.ordering', 'id');
-        $orderDirn = $this->state->get('list.direction', 'DESC');
+        $orderCol = $this->state->get('list.ordering', 'a.seq');
+        $orderDirn = $this->state->get('list.direction', 'ASC');
+        $query->order($db->escape($orderCol . ' ' . $orderDirn));
 
-        if ($orderCol && $orderDirn) {
-            $query->order($db->escape($orderCol . ' ' . $orderDirn));
-        }
-        if (JDEBUG) {
-            Factory::getApplication()->enqueueMessage('sql = ' . (string) $query, 'notice');
-        }
         return $query;
-    }
-
-    /**
-     * Get an array of data items
-     *
-     * @return mixed Array of data items on success, false on failure.
-     */
-    public function getItems() {
-        $items = parent::getItems();
-
-        return $items;
     }
 
 }

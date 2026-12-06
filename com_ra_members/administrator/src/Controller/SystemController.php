@@ -270,6 +270,10 @@ class SystemController extends FormController {
     }
 
     function test() {
+        if (!$this->toolsHelper->isSuperuser()) {
+            echo 'Invalid access<br>';
+            return;
+        }
         $loadUsers = new LoadHelper;
         $toolsHelper = new ToolsHelper;
 //        $mailHelper = new MailHelper;
@@ -282,7 +286,7 @@ class SystemController extends FormController {
             echo 'api-site-id must be a positive integer.';
         } else {
             echo 'Loading users for api-site-id=' . $apiSiteId . '<br>';
-            $result = $loadUsers->loadMembers($apiSiteId);
+//            $result = $loadUsers->loadMembers($apiSiteId);
             foreach ($loadUsers->messages as $message) {
                 echo $message . '<br>';
             }

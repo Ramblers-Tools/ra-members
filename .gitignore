@@ -13,3 +13,12 @@ build/
 
 
 /nbproject/private/.
+
+# Local development only: Joomla copies the component manifest here when installing,
+# because this folder is symlinked into the local site. Not needed on target sites.
+/com_ra_members/administrator/ra_members.xml
+# Site view Committee
+com_ra_members/site/src/Controller/CommitteeController.php
+com_ra_members/site/src/Model/CommitteeModel.php
+com_ra_members/site/src/View/Committee/HtmlView.php
+com_ra_members/site/tmpl/committee

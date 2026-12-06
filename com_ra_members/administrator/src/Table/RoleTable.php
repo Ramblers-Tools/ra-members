@@ -1,11 +1,8 @@
 <?php
 
 /**
- * @version    CVS: 1.0.0
- * @package    Com_Ra_members
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2026 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 04/12/26 CB created for the role types in #__ra_roles
+ * 05/12/26 CB seq used as the ordering column for drag-and-drop
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Table;
@@ -13,259 +10,123 @@ namespace Ramblers\Component\Ra_members\Administrator\Table;
 // No direct access
 defined('_JEXEC') or die;
 
-use \Joomla\Utilities\ArrayHelper;
 use \Joomla\CMS\Factory;
-use \Joomla\CMS\Access\Access;
-use \Joomla\CMS\Language\Text;
 use \Joomla\CMS\Table\Table as Table;
-use \Joomla\CMS\Versioning\VersionableTableInterface;
-use Joomla\CMS\Tag\TaggableTableInterface;
-use Joomla\CMS\Tag\TaggableTableTrait;
 use \Joomla\Database\DatabaseDriver;
-use \Joomla\CMS\Filter\OutputFilter;
-use \Joomla\CMS\Filesystem\File;
-use \Joomla\Registry\Registry;
-use \Joomla\CMS\Helper\ContentHelper;
-use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
+use \Joomla\Database\DatabaseInterface;
 
 /**
- * Role table
- *
- * @since 1.0.0
+ * Role table: the list of roles a member can hold
  */
-class RoleTable extends Table implements VersionableTableInterface, TaggableTableInterface {
-
-    use TaggableTableTrait;
+class RoleTable extends Table {
 
     /**
      * Indicates that columns fully support the NULL value in the database
      *
      * @var    boolean
-     * @since  4.0.0
      */
     protected $_supportNullValue = true;
 
     /**
      * Constructor
      *
-     * @param   JDatabase  &$db  A database connector object
+     * @param   DatabaseDriver  $db  A database connector object
      */
     public function __construct(DatabaseDriver $db) {
         $this->typeAlias = 'com_ra_members.role';
         parent::__construct('#__ra_roles', 'id', $db);
         $this->setColumnAlias('published', 'state');
+        // Joomla's standard ordering (saveorder, draggable list) uses seq
+        $this->setColumnAlias('ordering', 'seq');
     }
 
     /**
-     * Get the type alias for the history table
-     *
-     * @return  string  The alias as described above
-     *
-     * @since   1.0.0
-     */
-    public function getTypeAlias() {
-        return $this->typeAlias;
-    }
-
-    /**
-     * Overloaded bind function to pre-process the params.
+     * Overloaded bind function
      *
      * @param   array  $array   Named array
      * @param   mixed  $ignore  Optional array or list of parameters to ignore
      *
      * @return  boolean  True on success.
-     *
-     * @see     Table:bind
-     * @since   1.0.0
-     * @throws  \InvalidArgumentException
      */
     public function bind($array, $ignore = '') {
-        $date = Factory::getDate();
-        $task = Factory::getApplication()->input->get('task');
-        $user = Factory::getApplication()->getIdentity();
-
-        if ($array['id'] == 0) {
-            $array['created'] = Factory::getDate('now', Factory::getConfig()->get('offset'))->toSql(true);
-            $array['created_by'] = $user->id;
-        }
-
-        // Ensure group code is upper case
-        $array['organisation_code'] = strtoupper($array['organisation_code']);
-
-        // Support for multiple field: role
-        if (isset($array['role'])) {
-            if (is_array($array['role'])) {
-                $array['role'] = implode(',', $array['role']);
-            } elseif (strpos($array['role'], ',') != false) {
-                $array['role'] = explode(',', $array['role']);
-            } elseif (strlen($array['role']) == 0) {
-                $array['role'] = '';
-            }
-        } else {
-            $array['role'] = '';
-        }
-
-        if (isset($array['params']) && is_array($array['params'])) {
-            $registry = new Registry;
-            $registry->loadArray($array['params']);
-            $array['params'] = (string) $registry;
-        }
-
-        if (isset($array['metadata']) && is_array($array['metadata'])) {
-            $registry = new Registry;
-            $registry->loadArray($array['metadata']);
-            $array['metadata'] = (string) $registry;
-        }
-
-        if (!$user->authorise('core.admin', 'com_ra_members.role.' . $array['id'])) {
-            $actions = Access::getActionsFromFile(
-                            JPATH_ADMINISTRATOR . '/components/com_ra_members/access.xml',
-                            "/access/section[@name='role']/"
-            );
-            $default_actions = Access::getAssetRules('com_ra_members.role.' . $array['id'])->getData();
-            $array_jaccess = array();
-
-            foreach ($actions as $action) {
-                if (key_exists($action->name, $default_actions)) {
-                    $array_jaccess[$action->name] = $default_actions[$action->name];
-                }
-            }
-
-            $array['rules'] = $this->JAccessRulestoArray($array_jaccess);
-        }
-
-        // Bind the rules for ACL where supported.
-        if (isset($array['rules']) && is_array($array['rules'])) {
-            $this->setRules($array['rules']);
+        if (empty($array['id'])) {
+            $array['created'] = Factory::getDate()->toSql();
+            $array['created_by'] = Factory::getApplication()->getIdentity()->id;
         }
 
         return parent::bind($array, $ignore);
     }
 
     /**
-     * Method to store a row in the database from the Table instance properties.
+     * The role must be present and not duplicate another role
      *
-     * If a primary key value is set the row with that primary key value will be updated with the instance property values.
-     * If no primary key value is set a new row will be inserted into the database with the properties from the Table instance.
+     * @return bool
+     */
+    public function check() {
+        $this->role = trim((string) $this->role);
+
+        if ($this->role === '') {
+            $this->setError('The role must not be blank');
+            return false;
+        }
+
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__ra_roles'))
+                ->where('LOWER(' . $db->quoteName('role') . ') = ' . $db->quote(strtolower($this->role)))
+                ->where($db->quoteName('id') . ' <> ' . (int) $this->id);
+
+        if ((int) $db->setQuery($query)->loadResult() > 0) {
+            $this->setError('Role ' . $this->role . ' already exists');
+            return false;
+        }
+
+        return parent::check();
+    }
+
+    /**
+     * Method to store a row in the database from the Table instance properties.
      *
      * @param   boolean  $updateNulls  True to update fields even if they are null.
      *
      * @return  boolean  True on success.
-     *
-     * @since   1.0.0
      */
     public function store($updateNulls = true) {
+        // A new role goes to the end of the sequence
+        if (empty($this->id) && empty($this->seq)) {
+            $this->seq = $this->getNextOrder();
+        }
         if ($this->id > 0) {
-            $this->modified_by = Factory::getApplication()->getSession()->get('user')->id;
-            $this->modified = Factory::getDate('now', Factory::getConfig()->get('offset'))->toSql(true);
+            $this->modified_by = Factory::getApplication()->getIdentity()->id;
+            $this->modified = Factory::getDate()->toSql();
         }
 
         return parent::store($updateNulls);
     }
 
     /**
-     * This function convert an array of Access objects into an rules array.
-     *
-     * @param   array  $jaccessrules  An array of Access objects.
-     *
-     * @return  array
-     */
-    private function JAccessRulestoArray($jaccessrules) {
-        $rules = array();
-
-        foreach ($jaccessrules as $action => $jaccess) {
-            $actions = array();
-
-            if ($jaccess) {
-                foreach ($jaccess->getData() as $group => $allow) {
-                    $actions[$group] = ((bool) $allow);
-                }
-            }
-
-            $rules[$action] = $actions;
-        }
-
-        return $rules;
-    }
-
-    /**
-     * Overloaded check function
-     *
-     * @return bool
-     */
-    public function check() {
-        // If there is an ordering column and this is a new row then get the next ordering value
-        if (property_exists($this, 'ordering') && $this->id == 0) {
-            $this->ordering = self::getNextOrder();
-        }
-
-
-
-        return parent::check();
-    }
-
-    /**
-     * Define a namespaced asset name for inclusion in the #__assets table
-     *
-     * @return string The asset name
-     *
-     * @see Table::_getAssetName
-     */
-    protected function _getAssetName() {
-        $k = $this->_tbl_key;
-
-        return $this->typeAlias . '.' . (int) $this->$k;
-    }
-
-    /**
-     * Returns the parent asset's id. If you have a tree structure, retrieve the parent's id using the external key field
-     *
-     * @param   Table   $table  Table name
-     * @param   integer  $id     Id
-     *
-     * @see Table::_getAssetParentId
-     *
-     * @return mixed The id on success, false on failure.
-     */
-    protected function _getAssetParentId($table = null, $id = null) {
-        // We will retrieve the parent-asset from the Asset-table
-        $assetParent = Table::getInstance('Asset');
-
-        // Default: if no asset-parent can be found we take the global asset
-        $assetParentId = $assetParent->getRootId();
-
-        // The item has the component as asset-parent
-        $assetParent->loadByName('com_ra_members');
-
-        // Return the found asset-parent-id
-        if ($assetParent->id) {
-            $assetParentId = $assetParent->id;
-        }
-
-        return $assetParentId;
-    }
-
-    //XXX_CUSTOM_TABLE_FUNCTION
-
-    /**
-     * Delete a record by id
+     * A role that is still held by a member cannot be deleted; unpublish it instead
      *
      * @param   mixed  $pk  Primary key value to delete. Optional
      *
      * @return bool
      */
     public function delete($pk = null) {
-        $this->load($pk);
-        $this->deleteLinkedRecords($pk);
-        $result = parent::delete($pk);
+        $id = (int) ($pk ?? $this->id);
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__ra_member_roles'))
+                ->where($db->quoteName('role_id') . ' = ' . $id);
+        $count = (int) $db->setQuery($query)->loadResult();
 
-        return $result;
-    }
+        if ($count > 0) {
+            $this->setError('Role ' . $id . ' is held by ' . $count . ' member(s) and cannot be deleted; unpublish it instead');
+            return false;
+        }
 
-    private function deleteLinkedRecords($id) {
-        // Update membership of UserGroups as required
-        $toolsHelper = new ToolsHelper;
-        Factory::getApplication()->enqueueMessage("Deleting linked records for " . $this->role, 'info');
+        return parent::delete($pk);
     }
 
 }

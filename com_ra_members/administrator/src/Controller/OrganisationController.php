@@ -238,11 +238,12 @@ class OrganisationController extends FormController {
         $target = 'administrator/index.php?option=com_ra_members&task=organisation.addRole&code=' . $code;
         echo $this->toolsHelper->buildButton($target, 'Add Role');
         $target_delete = 'administrator/index.php?option=com_ra_members&task=organisation.deleteRole&code=' . $code . '&id=';
-        $sql = 'SELECT r.*, p.preferred_name ';
-        $sql .= 'FROM #__ra_roles AS r ';
-        $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.id=r.member_id ';
+        $sql = 'SELECT r.id, r.member_id, COALESCE(rt.role, r.role) AS role, COALESCE(r.modified, r.created) AS last_updated, p.preferred_name ';
+        $sql .= 'FROM #__ra_member_roles AS r ';
+        $sql .= 'LEFT JOIN #__ra_roles AS rt ON rt.id = r.role_id ';
+        $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.member_id = r.member_id ';
         $sql .= 'WHERE r.organisation_code = ' . Factory::getContainer()->get('DatabaseDriver')->quote($code) . ' ';
-        $sql .= 'ORDER BY r.role ';
+        $sql .= 'ORDER BY role ';
 
         $table = new ToolsTable;
         $table->add_header('Role,Member,Last updated,Action');
