@@ -124,6 +124,8 @@ class HtmlView extends BaseHtmlView {
     public function showRoles() {
         echo '<h4>Roles</h4>';
         $member_id = (int) $this->item->member_id;
+        // If the JSON feed is the primary source of data, roles cannot be added, edited or deleted manually
+        $feedEnabled = (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_ra_members')->get('enable_json_feed', 1) === 1;
         // Edit and delete return to this view (see Member_roleController)
         $target_edit = 'administrator/index.php?option=com_ra_members&task=member_role.edit&return_member=' . $member_id . '&id=';
         $sql = 'SELECT mr.id, mr.organisation_code, mr.state, COALESCE(r.role, mr.role) AS role, ';
@@ -136,9 +138,9 @@ class HtmlView extends BaseHtmlView {
         $rows = $this->toolsHelper->getRows($sql);
         if (!empty($rows)) {
             $home_group = trim((string) $this->item->home_group);
-            $canChange = Factory::getApplication()->getIdentity()->authorise('core.edit.state', 'com_ra_members');
+            $canChange = !$feedEnabled && Factory::getApplication()->getIdentity()->authorise('core.edit.state', 'com_ra_members');
             $table = new ToolsTable();
-            $table->add_header('Group,Home group,Role,Status,Last updated,Action');
+            $table->add_header('Group,Home group,Role,Status,Last updated' . ($feedEnabled ? '' : ',Action'));
             foreach ($rows as $row) {
                 // Highlight a role held in a group other than the member's home group
                 $code = trim((string) $row->organisation_code);
@@ -148,7 +150,8 @@ class HtmlView extends BaseHtmlView {
                 }
                 $table->add_item($code_text);
                 $table->add_item(htmlspecialchars($home_group, ENT_QUOTES, 'UTF-8'));
-                $table->add_item($this->toolsHelper->buildLink($target_edit . (int) $row->id, htmlspecialchars((string) $row->role, ENT_QUOTES, 'UTF-8')));
+                $role_text = htmlspecialchars((string) $row->role, ENT_QUOTES, 'UTF-8');
+                $table->add_item($feedEnabled ? $role_text : $this->toolsHelper->buildLink($target_edit . (int) $row->id, $role_text));
                 if ($canChange) {
                     // Button shows the current status; clicking it switches to the other one
                     $published = ((int) $row->state === 1);
@@ -161,15 +164,21 @@ class HtmlView extends BaseHtmlView {
                 }
                 $table->add_item(HTMLHelper::_('date', $row->last_updated, 'd M y'));
                 // This view has no form, so buildTaskButton generates its own form with a token
-                $table->add_item($this->toolsHelper->buildTaskButton('com_ra_members', 'member_role.deleteRole', 'Delete',
-                        ['id' => (int) $row->id, 'callback' => 'member', 'callback_id' => $member_id], 'red'));
+                if (!$feedEnabled) {
+                    $table->add_item($this->toolsHelper->buildTaskButton('com_ra_members', 'member_role.deleteRole', 'Delete',
+                            ['id' => (int) $row->id, 'callback' => 'member', 'callback_id' => $member_id], 'red'));
+                }
                 $table->generate_line();
             }
             $table->generate_table('Role');
         }
-        $target = 'administrator/index.php?option=com_ra_members&view=member_role&layout=edit&member_id=' . $member_id;
-        $target .= '&organisation_code=' . urlencode((string) $this->item->home_group);
-        echo $this->toolsHelper->buildButton($target, 'New Role');
+        if ($feedEnabled) {
+            echo '<p>Roles are maintained from the JSON feed</p>';
+        } else {
+            $target = 'administrator/index.php?option=com_ra_members&view=member_role&layout=edit&member_id=' . $member_id;
+            $target .= '&organisation_code=' . urlencode((string) $this->item->home_group);
+            echo $this->toolsHelper->buildButton($target, 'New Role');
+        }
     }
 
     public function showSubscriptions() {

@@ -35,6 +35,7 @@ DROP TABLE IF EXISTS `#__ra_roles`;
 CREATE TABLE  `#__ra_roles` (
   `id` integer UNSIGNED NOT NULL AUTO_INCREMENT,
   `role` varchar(100) DEFAULT '',
+  `allow_multiple` tinyint DEFAULT 0,
   `state` tinyint DEFAULT 1,
   `seq` integer NOT NULL DEFAULT 1,
   `created` datetime NOT NULL DEFAULT current_timestamp(),
@@ -51,6 +52,7 @@ INSERT INTO `#__ra_roles` ( `role`, `seq`) VALUES ( 'Treasurer', 5);
 INSERT INTO `#__ra_roles` ( `role`, `seq`) VALUES ( 'Webmaster', 6);
 INSERT INTO `#__ra_roles` ( `role`, `seq`) VALUES ( 'Secretary', 7);
 INSERT INTO `#__ra_roles` ( `role`, `seq`) VALUES ( 'Other', 8);
+UPDATE `#__ra_roles` SET `allow_multiple` = 1 WHERE `id` IN (1,2,8);
 # ------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `#__ra_member_roles` (
   `id` integer UNSIGNED NOT NULL AUTO_INCREMENT,
