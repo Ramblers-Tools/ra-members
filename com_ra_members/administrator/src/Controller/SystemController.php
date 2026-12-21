@@ -5,7 +5,7 @@
  * 15/06/26 CB add new fields in ra_profiles, check ra_logfile / sub_system
  * 15/06/26 CB add new field welcome_sent_date to ra_profiles
  * 30/11/26 CB replace getDbo - Joomla 6 compatibility
- * 07/12/26 CB create Groups for unallocated members 
+ * 21/12/26 Claude createLists removed (unused, belongs to ra-mailman); createGroups moved to the package script
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -179,99 +179,6 @@ class SystemController extends FormController {
         $helper->checkTable('ra_import_reports', $details);
         $helper->checkColumn('ra_api_sites', 'sub_system', 'U', 'VARCHAR(12) ');
 //        $helper->checkColumn('ra_events', 'max_bookings', 'A', 'INT NOT NULL DEFAULT "1" AFTER bookable; ');
-        $target = 'administrator/index.php?option=com_ra_tools&view=dashboard';
-        echo $this->toolsHelper->backButton($target);
-    }
-
-    private function createGroup($area_id,$code,$latitude,$longitude){
-        $name = 'Unallocated members';
-        // Create record in #__ra_groups
-        $sql = 'SELECT id FROM #__ra_groups WHERE code=' . $this->db->quote($code) . ' AND name=' . $this->db->quote($name);
-        $id = $this->toolsHelper->getValue($sql);
-        if (!$id) {
-            $sql = 'INSERT INTO `#__ra_groups` (`state`, `name`, `code`, `area_id`, `latitude`, `longitude`, ';
-            $sql .= ' `created`, `created_by`, `modified`, `modified_by`) ';
-            $sql .= 'VALUES ("1", ' . $this->db->quote($name) . ', ' . $this->db->quote($code) . ', ' . $area_id . ', ';
-            $sql .= $latitude . ', ' . $longitude . ', ';
-            $sql .= ' current_timestamp(), "1", NULL, "0");';
-            echo $sql . '<br>';
-            $this->toolsHelper->executeCommand($sql);
-        }
-        // Create record in #__ra_organisations
-        $sql = 'SELECT id FROM #__ra_organisations  WHERE code=' . $this->db->quote($code) . ' AND name=' . $this->db->quote($name);
-        $id = $this->toolsHelper->getValue($sql);
-        if (!$id) {
-            $sql = 'INSERT INTO `#__ra_organisations` (`state`, `name`, `code`, `area_id`, ';
-            $sql .= ' `created`, `created_by`, `modified`, `modified_by`) ';
-            $sql .= 'VALUES ("1", ' . $this->db->quote($name) . ', ' . $this->db->quote($code) . ', ' . $area_id . ', ';
-            $sql .= ' current_timestamp(), "1", NULL, "0");';
-            echo $sql . '<br>';
-            $this->toolsHelper->executeCommand($sql);
-        }
-    }
-
-    public function createGroups() {
-        if (!$this->toolsHelper->isSuperuser()) {
-            echo 'Invalid access<br>';
-            return;
-        }
-        $sql = 'SELECT id, code, latitude, longitude FROM #__ra_areas ';
-        $sql .= 'ORDER BY code';
-        $rows = $this->toolsHelper->getRows($sql);
-        foreach ($rows as $row) {
-            $this->createGroup($row->id,$row->code,$row->latitude,$row->longitude);
-        }
-        $target = 'administrator/index.php?option=com_ra_tools&view=dashboard';
-        echo $this->toolsHelper->backButton($target);
-    }
-
-    private function createList1($code, $name) {
-        $sql = 'SELECT id FROM #__ra_mail_lists ';
-        $sql .= 'WHERE group_code=' . $this->db->quote($code) . ' ';
-        $sql .= 'AND name=' . $this->db->quote('Members Newsletter') . ' ';
-        $id = $this->toolsHelper->getValue($sql);
-        if (!$id) {
-            $sql = 'INSERT INTO `#__ra_mail_lists` (`state`, `name`, `group_code`, `group_primary`, ';
-            $sql .= '`owner_id`, `record_type`, `home_group_only`,';
-            $sql .= ' `footer`, ';
-            $sql .= ' `created`, `created_by`, `modified`, `modified_by`) ';
-            $sql .= 'VALUES ("1", "Members Newsletter", ' . $this->db->quote($code) . ',NULL,';
-            $sql .= ' "1", "1", "1", ';
-            $sql .= $this->db->quote('Sent to you as a member of the Ramblers ' . $name);
-//          $sql .= $this->db->quote('Sent to you as a walk leader for ' . $name);
-            $sql .= ', current_timestamp(), "1", NULL, "0");';
-//           echo $sql . '<br>';
-            $this->toolsHelper->executeCommand($sql);
-        }
-    }
-
-    private function createList2($code, $name) {
-        $sql = 'SELECT id FROM #__ra_mail_lists ';
-        $sql .= 'WHERE group_code=' . $this->db->quote($code) . ' ';
-        $sql .= 'AND name=' . $this->db->quote('Walk  Leaders') . ' ';
-        $id = $this->toolsHelper->getValue($sql);
-        if (!$id) {
-            $sql = 'INSERT INTO `#__ra_mail_lists` (`state`, `name`, `group_code`, `group_primary`, ';
-            $sql .= '`owner_id`, `record_type`, `home_group_only`,';
-            $sql .= ' `footer`, ';
-            $sql .= ' `created`, `created_by`, `modified`, `modified_by`) ';
-            $sql .= 'VALUES ("1", "Walk  Leaders", ' . $this->db->quote($code) . ',NULL,';
-            $sql .= ' "1", "1", "0", ';
-            $sql .= $this->db->quote('Sent to you as a walk leader for ' . $name);
-            $sql .= ', current_timestamp(), "1", NULL, "0");';
-//           echo $sql . '<br>';
-            $this->toolsHelper->executeCommand($sql);
-        }
-    }
-
-    public function createLists() {
-        $sql = 'SELECT code FROM #__ra_organisations ';
-        $sql .= 'ORDER BY code';
-        $rows = $this->toolsHelper->getRows($sql);
-        foreach ($rows as $row) {
-            $this->createList1($row->code, $row->name);
-            $this->createList2($row->code, $row->name);
-        }
         $target = 'administrator/index.php?option=com_ra_tools&view=dashboard';
         echo $this->toolsHelper->backButton($target);
     }

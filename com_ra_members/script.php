@@ -9,6 +9,8 @@
  * 30/08/26 CB consolidate installed component version lookup
  * 06/09/26 CB correct deleteFolder and invokation of buildButton
  * 24/01/26 CB dependent on tools 4.0.19 (shared js assets)
+ * 21/12/26 Claude quiet, as in com_ra_tools: versions and links are reported by the package script;
+ *          ra_organisations columns removed (the table belongs to com_ra_tools)
  */
 
 \defined('_JEXEC') or die;
@@ -30,8 +32,6 @@ use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 class Com_Ra_membersInstallerScript {
 
     private $component;
-    private $original_version;
-    private $reconfigure_message;
     private $schemaHelper;
     private $toolsHelper;
 
@@ -151,106 +151,45 @@ class Com_Ra_membersInstallerScript {
     }
 
     public function install($parent): bool {
-        $this->message('Installing RA Members component (com_ra_members).');
         return true;
     }
 
-    private function message(string $message): void {
-        Factory::getApplication()->enqueueMessage($message, 'message');
+    private function message(string $message, string $type = 'message'): void {
+        Factory::getApplication()->enqueueMessage($message, $type);
     }
 
     public function postflight($type, $parent) {
-        if ($type == 'uninstall') {
-            return true;
-        }
-        $new_version = $this->getInstalledComponentVersion();
-        if ($this->original_version !== $new_version) {
-            echo '<p>com_ra_members has been upgraded from ' . $this->original_version . ' to ' . $new_version . '</p>';
-        } else {
-            echo '<p>com_ra_members is unchanged at ' . $new_version . '</p>';
-        }
-        if ($this->reconfigure_message == true) {
-            $this->red('Please review and update the configuration settings for com_ra_members.');
-        }
-        $message = '<b>Useful links</b><br>'
-                . $this->toolsHelper->buildButton('administrator/index.php?option=com_ra_tools&view=dashboard', 'Dashboard', false, 'granite') . '<br>'
-                . $this->toolsHelper->buildButton('administrator/index.php?option=com_config&view=component&component=com_ra_members', 'Configure');
-        echo $message;
         return true;
     }
 
     public function preflight($type, $parent): bool {
-        $this->message('Preflight RA Members component (type=' . $type . ').');
         if ($type == 'uninstall') {
             return true;
         }
         if (!ComponentHelper::isEnabled('com_ra_tools', true)) {
-            return $this->fail('RA Treasurer requires com_ra_tools to be installed and enabled.');
+            return $this->fail('RA Members requires com_ra_tools to be installed and enabled.');
         }
-
         if (!class_exists(ToolsHelper::class)) {
-            return $this->fail('RA Treasurer could not load com_ra_tools helpers.');
+            return $this->fail('RA Members could not load com_ra_tools helpers.');
         }
         if (!class_exists(SchemaHelper::class)) {
-            return $this->fail('RA Treasurer could not load com_ra_tools schema helper.');
+            return $this->fail('RA Members could not load com_ra_tools schema helper.');
         }
 
         $this->getToolsHelper();
         $this->getSchemaHelper();
 
-        if ($type === 'install') {
-            return true;
-        }
-        if (ComponentHelper::isEnabled('com_ra_members', true)) {
-            try {
-                $this->original_version = $this->getInstalledComponentVersion();
-            } catch (\RuntimeException $exception) {
-                $this->message($exception->getMessage());
-            }
-
-            if ($this->original_version === null) {
-                $this->message('Installer could not find readable version information for com_ra_members.');
-            }
-        } else {
-            $this->message('Installer could not find the existing com_ra_members installation.');
-        }
-        $versionRequired = '1.1.0';
-
-        if (version_compare($this->original_version, $versionRequired, 'ge')) {
-            $this->message('Current version is ' . $this->original_version . '; no additional processing required.');
-            return true;
-        } else {
-            $this->message('Version is currently ' . $this->original_version
-                    . '; version ' . $versionRequired . ' or later is required to skip upgrade processing.');
-        }
-
-        if (version_compare($this->original_version, '1.2', 'le')) {
-            $this->schemaHelper->checkColumn('ra_organisations', 'notes', 'A', 'MEDIUMTEXT CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NULL AFTER details; ');
-            $this->checkColumn('ra_organisations', 'email_header', 'U', 'VARCHAR(255); ');
-        }
         return true;
     }
 
-    public function red($text) {
-        echo '<p><span style="color: #ff0000;"><strong>';
-        echo $text;
-        echo '</strong></span></p>';
-    }
-
     public function uninstall($parent): bool {
-        echo '<p>Uninstalling RA Members (com_ra_members)<br>';
         try {
             $installedVersion = $this->getInstalledComponentVersion();
         } catch (\RuntimeException $exception) {
             Log::add($exception->getMessage(), Log::WARNING, 'jerror');
             $installedVersion = null;
         }
-
-        if ($installedVersion === null) {
-            echo '<p>Version information not available</p>';
-        } else {
-            echo '<p>Version ' . $installedVersion . '</p>';
-        }
+        $this->message('com_ra_members ' . ($installedVersion ?? '(version unknown)') . ' uninstalled');
         return true;
     }
 
