@@ -2,6 +2,7 @@
 
 /**
  * 04/12/26 CB renamed from RolesController
+ * 07/12/26 CB no change of status if the JSON feed is enabled
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -16,6 +17,20 @@ use Joomla\CMS\MVC\Controller\AdminController;
  * @since  1.0.3
  */
 class Member_rolesController extends AdminController {
+
+    /**
+     * Publish / unpublish, unless roles are maintained from the JSON feed
+     */
+    public function publish() {
+        if (Member_roleController::feedEnabled()) {
+            $this->checkToken();
+            $this->setRedirect('index.php?option=com_ra_members&view=member_roles',
+                    'Roles are maintained from the JSON feed, so their status cannot be changed', 'warning');
+            return;
+        }
+
+        parent::publish();
+    }
 
     public function cancel($key = null, $urlVar = null) {
         $this->setRedirect('index.php?option=com_ra_tools&view=dashboard');

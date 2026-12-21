@@ -3,6 +3,7 @@
 /**
  * 04/12/26 CB renamed from RoleTable, now stores #__ra_member_roles
  * 05/12/26 CB check prevents duplicate member / organisation / role
+ * 06/12/26 CB a role without allow_multiple may be held by only one member in each group
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Table;
@@ -88,13 +89,15 @@ class Member_roleTable extends Table implements VersionableTableInterface {
             return false;
         }
 
-        // A member may hold a given role only once in an organisation
         $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $code = strtoupper(trim((string) $this->organisation_code));
+
+        // A member may hold a given role only once in a group
         $query = $db->getQuery(true)
                 ->select('COUNT(*)')
                 ->from($db->quoteName('#__ra_member_roles'))
                 ->where($db->quoteName('member_id') . ' = ' . (int) $this->member_id)
-                ->where($db->quoteName('organisation_code') . ' = ' . $db->quote(strtoupper(trim((string) $this->organisation_code))))
+                ->where($db->quoteName('organisation_code') . ' = ' . $db->quote($code))
                 ->where($db->quoteName('id') . ' <> ' . (int) $this->id);
         if ((int) $this->role_id > 0) {
             $query->where($db->quoteName('role_id') . ' = ' . (int) $this->role_id);
@@ -102,10 +105,37 @@ class Member_roleTable extends Table implements VersionableTableInterface {
             // Role held only as text (from the feed)
             $query->where('LOWER(' . $db->quoteName('role') . ') = ' . $db->quote(strtolower(trim((string) $this->role))));
         }
-
         if ((int) $db->setQuery($query)->loadResult() > 0) {
-            $this->setError('This member already holds this role in ' . strtoupper(trim((string) $this->organisation_code)));
+            $this->setError('This member already holds this role in ' . $code);
             return false;
+        }
+
+        // Unless the role allows multiple holders (e.g. Walk leader), only one
+        // member may hold it in each group (e.g. Chair). Other groups are not affected.
+        if ((int) $this->role_id > 0) {
+            $role = $db->setQuery(
+                            $db->getQuery(true)
+                                    ->select($db->quoteName(['role', 'allow_multiple']))
+                                    ->from($db->quoteName('#__ra_roles'))
+                                    ->where($db->quoteName('id') . ' = ' . (int) $this->role_id)
+                    )->loadObject();
+            if ($role && (int) $role->allow_multiple !== 1) {
+                $holder = $db->setQuery(
+                                $db->getQuery(true)
+                                        ->select('COALESCE(' . $db->quoteName('p.preferred_name') . ', ' . $db->quote('another member') . ')')
+                                        ->from($db->quoteName('#__ra_member_roles', 'a'))
+                                        ->join('LEFT', $db->quoteName('#__ra_profiles', 'p') . ' ON ' . $db->quoteName('p.member_id') . ' = ' . $db->quoteName('a.member_id'))
+                                        ->where($db->quoteName('a.role_id') . ' = ' . (int) $this->role_id)
+                                        ->where($db->quoteName('a.organisation_code') . ' = ' . $db->quote($code))
+                                        ->where($db->quoteName('a.member_id') . ' <> ' . (int) $this->member_id)
+                                        ->where($db->quoteName('a.id') . ' <> ' . (int) $this->id),
+                                0, 1
+                        )->loadResult();
+                if ($holder !== null) {
+                    $this->setError($role->role . ' in ' . $code . ' is already held by ' . $holder);
+                    return false;
+                }
+            }
         }
 
         return parent::check();

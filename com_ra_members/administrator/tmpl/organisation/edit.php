@@ -110,6 +110,8 @@ $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
     if ((int) $this->item->id > 0) {
         // No Add Role button: it cannot be implemented unless a mechanism is provided to allow selection of member.
         // Edit and delete return to this tab (see Member_roleController)
+        // If the JSON feed is the primary source of data, roles cannot be edited or deleted manually
+        $feedEnabled = (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_ra_members')->get('enable_json_feed', 1) === 1;
         $return_org = '&return_org=' . (int) $this->item->id;
         $target_edit = 'administrator/index.php?option=com_ra_members&task=member_role.edit' . $return_org . '&id=';
         $db = Factory::getContainer()->get('DatabaseDriver');
@@ -123,10 +125,11 @@ $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
         $rows = $this->toolsHelper->getRows($sql);
         if ($rows) {
             $table = new ToolsTable;
-            $table->add_header('Role,Member,Home group,Status,Last updated,Action');
+            $table->add_header('Role,Member,Home group,Status,Last updated' . ($feedEnabled ? '' : ',Action'));
 
             foreach ($rows as $row) {
-                $table->add_item($this->toolsHelper->buildLink($target_edit . (int) $row->id, htmlspecialchars((string) $row->role, ENT_QUOTES, 'UTF-8')));
+                $role_text = htmlspecialchars((string) $row->role, ENT_QUOTES, 'UTF-8');
+                $table->add_item($feedEnabled ? $role_text : $this->toolsHelper->buildLink($target_edit . (int) $row->id, $role_text));
                 $table->add_item(htmlspecialchars((string) $row->preferred_name, ENT_QUOTES, 'UTF-8'));
                 // Highlight a member whose home group is not this organisation
                 $home_group = trim((string) $row->home_group);
@@ -138,14 +141,19 @@ $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
                 $table->add_item(((int) $row->state === 1) ? 'Published' : 'Unpublished');
                 $table->add_item(HTMLHelper::_('date', $row->last_updated, 'd M y'));
                 // This tab is inside the organisation's adminForm, so the button submits that form
-                $table->add_item($this->toolsHelper->buildTaskButton('com_ra_members', 'member_role.deleteRole', 'Delete',
-                        ['id' => (int) $row->id, 'callback' => 'organisation', 'callback_id' => (int) $this->item->id],
-                        'red', 'adminForm'));
+                if (!$feedEnabled) {
+                    $table->add_item($this->toolsHelper->buildTaskButton('com_ra_members', 'member_role.deleteRole', 'Delete',
+                            ['id' => (int) $row->id, 'callback' => 'organisation', 'callback_id' => (int) $this->item->id],
+                            'red', 'adminForm'));
+                }
                 $table->generate_line();
             }
             $table->generate_table();
         } else {
             echo 'No roles found<br>';
+        }
+        if ($feedEnabled) {
+            echo '<p>Roles are maintained from the JSON feed</p>';
         }
     } else {
         echo 'No roles until the organisation has been saved<br>';

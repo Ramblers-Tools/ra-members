@@ -1,6 +1,6 @@
 # Member roles from the supporter feed: draft implementation plan
 
-Status: draft for discussion, 4 December 2026 (updated 5 December 2026)
+Status: draft for discussion, 4 December 2026 (updated 7 December 2026)
 
 ## Purpose
 
@@ -53,14 +53,23 @@ Points to note:
 1. **Schema**
    - `#__ra_member_roles.source` now exists (default `M`): `M` for manual entry, `F` for the feed.
    - Add a nullable `feed_name` to `#__ra_roles`: the `roleName` the feed uses for that role, where it differs from the
-     display name. Matching uses `feed_name` if set, otherwise `role`, ignoring case and surrounding spaces.
+     display name. Matching uses `feed_name` if set, otherwise `role`.
+   - **Decided:** names are compared ignoring case (and surrounding spaces), so `Walk leader` and `Walk Leader` are
+     the same role. This applies to every comparison of role names: matching a `roleName` to `#__ra_roles`, finding
+     a member's existing feed row by its raw `role` text, and listing unmatched names in the report (one entry for
+     `Walk Leader` and `walk leader`). Compare with `strcasecmp()` in PHP, or `LOWER(...) = LOWER(...)` in SQL, so
+     the result does not depend on the database collation. `RoleTable::check()` and `Member_roleTable::check()`
+     already compare names this way.
    - Keep `#__ra_member_roles.role` to hold the raw `roleName` from the feed, so nothing is lost when no match exists.
    - Add a unique key on (`member_id`, `organisation_code`, `role_id`, `source`) so one role is not stored twice.
 2. **Setting**: add an option to com_ra_members, for example "Populate member roles from the feed: Yes/No", default No.
    When it is No, the import leaves `#__ra_member_roles` untouched.
 3. **Import** (rewrite `LoadHelper::syncRoles()`)
    - Target `#__ra_member_roles`.
-   - Resolve each `roleName` to a `role_id` as in step 1.
+   - Resolve each `roleName` to a `role_id` as in step 1, ignoring case.
+   - Respect `#__ra_roles.allow_multiple`: a role without it (for example Chair) may be held by only one member in
+     a group, so `Member_roleTable::check()` will refuse a second holder. The import should report the conflict
+     rather than stop.
    - Touch only rows with `source = 'F'` for that member and group. Manual rows are never changed by the import.
    - Insert roles that are new, update `role_start_date`, `display_name`, `walk_leader_status` and
      `wellbeing_walks_role` on roles that already exist, and deal with roles that have disappeared (decision D4).
@@ -79,8 +88,8 @@ Points to note:
 | # | Decision | Options | Suggestion |
 |---|---|---|---|
 | D1 | A `roleName` that matches no published role | (a) skip it and report it; (b) store it with role "Other" and keep the text in `role`; (c) create a new unpublished role automatically | (b) plus a report: nothing is lost, and the role list stays under control |
-| D2 | How feed names are matched to roles | (a) name only, ignoring case; (b) `feed_name` column on `#__ra_roles`; (c) separate mapping table | (b): simple, and allows several roles to be told apart |
-| D3 | Feed roles and manual roles for the same person | (a) the feed replaces manual roles; (b) both kept, marked by `source`; (c) manual input disabled while the feed is enabled | (b) |
+| D2 | How feed names are matched to roles | (a) name only, ignoring case; (b) `feed_name` column on `#__ra_roles`; (c) separate mapping table | (b): simple, and allows several roles to be told apart. **Decided:** whichever option, case is ignored |
+| D3 | Feed roles and manual roles for the same person | (a) the feed replaces manual roles; (b) both kept, marked by `source`; (c) manual input disabled while the feed is enabled | **Decided: (c)**. When `enable_json_feed` is 1, member roles cannot be added, edited, published, unpublished or deleted manually (implemented 7 December 2026) |
 | D4 | A role that disappears from the feed | (a) delete the row; (b) set `state = 0`; (c) add `role_end_date` and set it | (b), or (c) if the history of roles matters |
 | D5 | Which organisation a feed role belongs to | (a) the group being imported; (b) the member's home group | (a), as now. Areas may need separate handling |
 | D6 | `wellbeingWalksRole = true` | (a) store the flag only; (b) also give the member the "Wellbeing Walk leader" role | Depends on what Central Office sends; confirm with real data |

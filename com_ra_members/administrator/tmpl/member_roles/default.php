@@ -86,12 +86,14 @@ if (!empty($saveOrder)) {
                     </tfoot>
                     <tbody <?php if (!empty($saveOrder)) : ?> class="js-draggable" data-url="<?php echo $saveOrderingUrl; ?>" data-direction="<?php echo strtolower($listDirn); ?>" <?php endif; ?>>
                         <?php
+                        // If the JSON feed is the primary source of data, roles cannot be changed manually
+                        $feedEnabled = (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_ra_members')->get('enable_json_feed', 1) === 1;
                         foreach ($this->items as $i => $item) :
                             $ordering = ($listOrder == 'a.ordering');
                             $canCreate = $user->authorise('core.create', 'com_ra_members');
-                            $canEdit = $user->authorise('core.edit', 'com_ra_members');
+                            $canEdit = !$feedEnabled && $user->authorise('core.edit', 'com_ra_members');
                             $canCheckin = $user->authorise('core.manage', 'com_ra_members');
-                            $canChange = $user->authorise('core.edit.state', 'com_ra_members');
+                            $canChange = !$feedEnabled && $user->authorise('core.edit.state', 'com_ra_members');
                             ?>
                             <tr class="row<?php echo $i % 2; ?>" data-draggable-group='1' data-transition>
                                 <td class="text-center">

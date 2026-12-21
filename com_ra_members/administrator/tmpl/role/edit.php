@@ -1,6 +1,7 @@
 <?php
 /**
  * 04/12/26 CB created for a single role type in #__ra_roles
+ * 06/12/26 CB show allow_multiple
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -22,6 +23,7 @@ $wa->useScript('keepalive')
             <fieldset class="adminform">
                 <?php
                 echo $this->form->renderField('role');
+                echo $this->form->renderField('allow_multiple');
                 echo $this->form->renderField('state');
                 echo $this->form->renderField('id');
                 ?>

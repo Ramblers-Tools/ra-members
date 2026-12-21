@@ -5,6 +5,7 @@
  * 30/11/26 CB replace getDbo - Joomla 6 compatibility
  * 04/12/26 CB renamed from RoleController; in Add mode, return to view Member
  * 05/12/26 CB return to view Organisation or Member if invoked from there; deleteRole and toggleState by POST with token
+ * 07/12/26 CB no add, edit, change of status or delete if the JSON feed is enabled
  */
 
 namespace Ramblers\Component\Ra_members\Administrator\Controller;
@@ -13,6 +14,7 @@ namespace Ramblers\Component\Ra_members\Administrator\Controller;
 
 use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Versioning\VersionableControllerTrait;
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Route;
 use \Joomla\Database\DatabaseInterface;
@@ -61,6 +63,38 @@ class Member_roleController extends FormController {
         return $result;
     }
 
+    /**
+     * True if the JSON feed is the primary source of member data (Members option enable_json_feed),
+     * in which case roles cannot be added, edited or deleted manually
+     */
+    public static function feedEnabled(): bool {
+        return (int) ComponentHelper::getParams('com_ra_members')->get('enable_json_feed', 1) === 1;
+    }
+
+    /**
+     * New roles cannot be added manually if the JSON feed is enabled
+     */
+    protected function allowAdd($data = []) {
+        if (self::feedEnabled()) {
+            $this->app->enqueueMessage('Roles are maintained from the JSON feed, so cannot be added', 'warning');
+            return false;
+        }
+
+        return parent::allowAdd($data);
+    }
+
+    /**
+     * Existing roles cannot be edited manually if the JSON feed is enabled
+     */
+    protected function allowEdit($data = [], $key = 'id') {
+        if (self::feedEnabled()) {
+            $this->app->enqueueMessage('Roles are maintained from the JSON feed, so cannot be edited', 'warning');
+            return false;
+        }
+
+        return parent::allowEdit($data, $key);
+    }
+
     public function save($key = null, $urlVar = null) {
         $memberId = $this->getNewRecordMemberId();
         $orgId = $this->getReturnOrganisationId();
@@ -82,6 +116,12 @@ class Member_roleController extends FormController {
      */
     public function deleteRole() {
         $this->checkToken();
+
+        if (self::feedEnabled()) {
+            $this->setMessage('Roles are maintained from the JSON feed, so cannot be deleted', 'warning');
+            $this->redirectToCallback($this->app->input->getWord('callback', 'member_roles'), $this->app->input->getInt('callback_id', 0));
+            return;
+        }
 
         $id = $this->app->input->getInt('id', 0);
         $callback = $this->app->input->getWord('callback', 'member_roles');
@@ -119,7 +159,9 @@ class Member_roleController extends FormController {
         $callback = $this->app->input->getWord('callback', 'member_roles');
         $callbackId = $this->app->input->getInt('callback_id', 0);
 
-        if (!$this->app->getIdentity()->authorise('core.edit.state', 'com_ra_members')) {
+        if (self::feedEnabled()) {
+            $this->setMessage('Roles are maintained from the JSON feed, so their status cannot be changed', 'warning');
+        } elseif (!$this->app->getIdentity()->authorise('core.edit.state', 'com_ra_members')) {
             $this->setMessage('You are not permitted to change the status of a role', 'error');
         } else {
             try {

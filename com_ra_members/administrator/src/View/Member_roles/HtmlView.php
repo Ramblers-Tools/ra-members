@@ -68,7 +68,9 @@ class HtmlView extends BaseHtmlView {
         ToolbarHelper::title('Member Roles', "generic");
 
         $canDo = ToolsHelper::getActions('com_ra_members');
-        if ($canDo->get('core.edit.state')) {
+        // If the JSON feed is the primary source of data, status cannot be changed manually
+        $feedEnabled = (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_ra_members')->get('enable_json_feed', 1) === 1;
+        if ($canDo->get('core.edit.state') && !$feedEnabled) {
             ToolbarHelper::publish('member_roles.publish', 'Publish', true);
             ToolbarHelper::unpublish('member_roles.unpublish', 'Unpublish', true);
         }
